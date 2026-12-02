@@ -1,0 +1,188 @@
+import type { ChannelId } from '../data/channels';
+import { COMP_BY_ID, type CompType } from '../data/components';
+import { PERK_BY_ID } from '../data/perks';
+import { RESEARCH_BY_ID } from '../data/research';
+import { SCIENTIST_BY_ID } from '../data/scientists';
+import {
+  canCollapse, channelCost, channelUnlocked, computeMods, maxAffordable, placeCost,
+  researchAvailable, stardustGain, upgradeCost,
+} from './rules';
+import { burst, addAtoms, type ExoticKind, type TickResult } from './sim';
+import { freshChannels, freshSlots, freshStocks, type GameState } from './state';
+
+export function buyChannel(s: GameState, id: ChannelId, mode: 1 | 10 | 0 = 1): number {
+  const m = computeMods(s);
+  if (!channelUnlocked(s, id, m)) return 0;
+  const n = mode === 0 ? maxAffordable(s, id, m) : mode;
+  if (n <= 0) return 0;
+  const cost = channelCost(s, id, m, n);
+  if (cost > s.energy) return 0;
+  s.energy -= cost;
+  s.channels[id] += n;
+  return n;
+}
+
+export function placeComponent(s: GameState, slot: number, t: CompType): boolean {
+  if (s.slots[slot]) return false;
+  const cost = placeCost(s, t);
+  if (cost > s.energy) return false;
+  s.energy -= cost;
+  s.slots[slot] = { t, l: 1, q: 0 };
+  return true;
+}
+
+export function upgradeComponent(s: GameState, slot: number): boolean {
+  const sl = s.slots[slot];
+  if (!sl) return false;
+  const cost = upgradeCost(s, slot);
+  if (cost > s.energy) return false;
+  s.energy -= cost;
+  sl.l += 1;
+  return true;
+}
+
+/** Swap two slots (free): lets players rearrange for adjacency bonuses. */
+export function moveComponent(s: GameState, from: number, to: number): boolean {
+  if (from === to || !s.slots[from]) return false;
+  const a = s.slots[from];
+  s.slots[from] = s.slots[to];
+  s.slots[to] = a;
+  return true;
+}
+
+export function ventSlot(s: GameState, slot: number): boolean {
+  const sl = s.slots[slot];
+  if (!sl || sl.q <= s.time) return false;
+  sl.q = 0;
+  return true;
+}
+
+export function buyResearch(s: GameState, id: string): boolean {
+  const r = RESEARCH_BY_ID[id];
+  if (!r || !researchAvailable(s, id) || s.data < r.cost) return false;
+  s.data -= r.cost;
+  s.research.push(id);
+  return true;
+}
+
+export function recruitScientist(s: GameState, id: string): boolean {
+  const sc = SCIENTIST_BY_ID[id];
+  if (!sc || (s.scientists[id] ?? 0) > 0 || s.quarks < sc.recruitQuarks) return false;
+  s.quarks -= sc.recruitQuarks;
+  s.scientists[id] = 1;
+  return true;
+}
+
+export function levelScientist(s: GameState, id: string): boolean {
+  const sc = SCIENTIST_BY_ID[id];
+  const l = s.scientists[id] ?? 0;
+  if (!sc || l <= 0) return false;
+  const cost = sc.levelCost(l);
+  if (s.data < cost) return false;
+  s.data -= cost;
+  s.scientists[id] = l + 1;
+  return true;
+}
+
+export function buyPerk(s: GameState, id: string): boolean {
+  const p = PERK_BY_ID[id];
+  const l = s.perks[id] ?? 0;
+  if (!p || l >= p.max) return false;
+  if (p.links.length && !p.links.some((q) => (s.perks[q] ?? 0) > 0)) return false;
+  const cost = p.cost(l);
+  if (s.stardust < cost) return false;
+  s.stardust -= cost;
+  s.perks[id] = l + 1;
+  return true;
+}
+
+/** Stellar Collapse: trade this run for Stardust. */
+export function collapse(s: GameState): number {
+  if (!canCollapse(s)) return 0;
+  const gain = stardustGain(s);
+  s.stardust += gain;
+  s.totalStardust += gain;
+  s.collapses += 1;
+  const m = computeMods(s);
+  s.energy = m.startEnergy;
+  s.runEnergy = 0;
+  s.stocks = freshStocks();
+  s.channels = freshChannels();
+  s.slots = freshSlots();
+  s.research = [];
+  s.data = 0;
+  s.buffs = [];
+  s.combo = 0;
+  s.time = 0;
+  s.hoyleAt = 0;
+  s.hoylePending = 0;
+  s.exoticAt = 120;
+  return gain;
+}
+
+// ---------- active play ----------
+
+/** A tapped bunch: instant production. `onBeat` comes from the UI rhythm check. */
+export function tapBunch(s: GameState, onBeat: boolean): TickResult {
+  const m = computeMods(s);
+  if (onBeat) {
+    s.combo = Math.min(50, s.combo + 1);
+    s.bestCombo = Math.max(s.bestCombo, s.combo);
+  } else {
+    s.combo = Math.floor(s.combo / 2);
+  }
+  s.stats.taps++;
+  const seconds = 0.6 * m.tap * (1 + s.combo * 0.1);
+  return burst(s, seconds);
+}
+
+export function decayCombo(s: GameState): void {
+  s.combo = 0;
+}
+
+export type HoyleGrade = 'perfect' | 'good' | 'miss';
+
+/** Resolve a Hoyle window: a burst of carbon made straight from ⁴He stock. */
+export function resolveHoyle(s: GameState, grade: HoyleGrade): number {
+  if (!s.hoylePending) return 0;
+  s.hoylePending = 0;
+  const m = computeMods(s);
+  const mult = grade === 'perfect' ? 3 : grade === 'good' ? 1.5 : 0.3;
+  if (grade === 'perfect') s.stats.hoylePerfect++;
+  // carbon equal to ~60 s of a boosted triple-alpha, at least 3 atoms
+  const base = Math.max(3, 0.04 * Math.max(1, s.channels.alpha3) * 60 * m.channel.alpha3 * m.allRate);
+  const c = base * mult * m.hoyleReward;
+  addAtoms(s, 'c12', c);
+  const e = c * 7.275e6 * m.energy;
+  s.energy += e;
+  s.runEnergy += e;
+  s.lifetimeEnergy += e;
+  return c;
+}
+
+export interface ExoticReward { title: string; text: string }
+
+export function catchExotic(s: GameState, kind: ExoticKind): ExoticReward {
+  s.stats.exotics++;
+  switch (kind) {
+    case 'higgs':
+      s.buffs.push({ k: 'energy', mult: 3, until: s.time + 30, label: 'Higgs ×3 energy' });
+      return { title: 'Higgs boson!', text: '×3 energy for 30 s' };
+    case 'muon':
+      s.buffs.push({ k: 'rate', mult: 4, until: s.time + 20, label: 'Muon catalysis ×4' });
+      return { title: 'Muon catalysis!', text: 'Muons let nuclei sit closer together: ×4 reactions for 20 s' };
+    case 'tetraquark': {
+      burst(s, 120);
+      return { title: 'Tetraquark!', text: 'Instant 2 minutes of production' };
+    }
+    case 'pentaquark':
+      s.quarks += 3;
+      return { title: 'Pentaquark!', text: '+3 Quarks' };
+    case 'darkmatter':
+      s.buffs.push({ k: 'data', mult: 5, until: s.time + 60, label: 'Dark matter ×5 data' });
+      s.quarks += 1;
+      return { title: 'Dark matter candidate?!', text: '×5 Data for 60 s and +1 Quark' };
+  }
+}
+
+export const COMPONENT_NAMES = Object.fromEntries(Object.values(COMP_BY_ID).map((c) => [c.id, c.name]));

@@ -1,0 +1,156 @@
+/**
+ * Headless balance bot. Plays greedily (best value-per-cost purchase) and
+ * records when each element is discovered. Used by `npm run balance` and the
+ * pacing test.
+ */
+import { buyChannel, buyPerk, buyResearch, catchExotic, collapse, levelScientist, placeComponent, recruitScientist, resolveHoyle, upgradeComponent } from '../src/core/actions';
+import {
+  ALL_CHANNEL_IDS, barrierOf, canCollapse, colliderStats, channelCost, channelUnlocked, computeMods, nextDiscovery, placeCost,
+  researchAvailable, stardustGain, upgradeCost,
+} from '../src/core/rules';
+import { tick } from '../src/core/sim';
+import { newGame, type GameState } from '../src/core/state';
+import { COMPONENTS } from '../src/data/components';
+import { PERKS } from '../src/data/perks';
+import { RESEARCH } from '../src/data/research';
+import { SCIENTISTS } from '../src/data/scientists';
+import { fmtEnergy, fmtTime } from '../src/core/format';
+
+interface Action { label: string; cost: number; apply: (s: GameState) => boolean }
+
+const HORIZON = 90;
+let LOCK = false;
+const CHECKPOINTS = [60, 120, 300, 600, 1200, 1800, 2700, 3600, 5400, 7200, 7800, 9000, 10800, 12600, 14400];
+const STEP = 3;
+
+function candidates(s: GameState): Action[] {
+  const m = computeMods(s);
+  const out: Action[] = [];
+  for (const id of ALL_CHANNEL_IDS) {
+    if (!channelUnlocked(s, id, m)) continue;
+    if (LOCK && ['alpha3', 'cno', 'calpha'].includes(id)) continue;
+    out.push({ label: `ch:${id}`, cost: channelCost(s, id, m), apply: (x) => buyChannel(x, id) > 0 });
+  }
+  s.slots.forEach((sl, i) => {
+    if (sl) out.push({ label: `up:${sl.t}@${i}`, cost: upgradeCost(s, i), apply: (x) => upgradeComponent(x, i) });
+  });
+  const empty = s.slots.map((sl, i) => (sl ? -1 : i)).filter((i) => i >= 0);
+  for (const c of COMPONENTS) {
+    for (const i of empty) {
+      out.push({ label: `place:${c.id}@${i}`, cost: placeCost(s, c.id), apply: (x) => placeComponent(x, i, c.id) });
+    }
+  }
+  return out;
+}
+
+function value(s: GameState, rate: number): number {
+  const goal = nextDiscovery(s);
+  const left = RESEARCH.filter((r) => !s.research.includes(r.id)).reduce((a, r) => a + r.cost, 0);
+  let v = s.runEnergy + Math.min(s.data, left) * Math.max(rate, 1e6) * 3;
+  if (goal) v += ((s.made[goal.sym] ?? 0) / goal.threshold) * Math.max(rate, 1e6) * 1500;
+  return v;
+}
+
+function project(s: GameState, rate: number): number {
+  const c = structuredClone(s);
+  for (let t = 0; t < HORIZON; t += STEP) tick(c, STEP, { offline: true });
+  return value(c, rate);
+}
+
+function decide(s: GameState, rate: number): void {
+  // research & scientists: just buy whatever is affordable
+  for (const r of [...RESEARCH].sort((a, b) => a.cost - b.cost)) if (researchAvailable(s, r.id)) buyResearch(s, r.id);
+  for (const sc of SCIENTISTS) recruitScientist(s, sc.id);
+  for (const sc of SCIENTISTS) levelScientist(s, sc.id);
+
+  // a player always opens a newly unlocked channel once it's cheap
+  {
+    const m0 = computeMods(s);
+    for (const id of ALL_CHANNEL_IDS) {
+      if (s.channels[id] === 0 && channelUnlocked(s, id, m0) && channelCost(s, id, m0) < Math.max(s.energy * 0.5, rate * 60)) buyChannel(s, id);
+    }
+  }
+  // a player sees "needs X MeV beam" and raises the weaker of bend/accel
+  const m = computeMods(s);
+  const st = colliderStats(s, m);
+  const blocked = ALL_CHANNEL_IDS.some((id) => channelUnlocked(s, id, m) && barrierOf(id, m) > st.beam);
+  if (blocked) {
+    const want = st.bend <= st.accel ? 'dipole' : 'rf';
+    const idx = s.slots.findIndex((x) => x?.t === want);
+    if (idx >= 0) { if (upgradeCost(s, idx) <= s.energy) upgradeComponent(s, idx); else if (upgradeCost(s, idx) < rate * 300) return; }
+  }
+  for (let guard = 0; guard < 40; guard++) {
+    const base = project(s, rate);
+    let best: Action | null = null;
+    let bestScore = 0;
+    for (const a of candidates(s)) {
+      if (a.cost > s.energy * 50 + rate * 600) continue; // too far off to matter
+      const c = structuredClone(s);
+      c.energy = Math.max(c.energy, a.cost); // evaluate as if affordable
+      if (!a.apply(c)) continue;
+      c.energy -= Math.max(0, a.cost - s.energy); // undo the fake top-up so value is fair
+      const gain = project(c, rate) - base + a.cost; // spending is not a loss of value
+      const score = gain / a.cost;
+      if (score > bestScore) { bestScore = score; best = a; }
+    }
+    if (!best || best.cost > s.energy) return; // wait for the best thing
+    best.apply(s);
+  }
+}
+
+export interface BotResult {
+  log: string[];
+  /** seconds from start of the session when each element was first discovered */
+  found: Record<string, number>;
+  collapse: { t: number; gain: number } | null;
+}
+
+export function simulate(opts: { active?: boolean; lock?: boolean; hours?: number; collapseAfter?: number } = {}): BotResult {
+  const active = !!opts.active;
+  LOCK = !!opts.lock;
+  const found: Record<string, number> = {};
+  let collapseInfo: BotResult['collapse'] = null;
+  const s = newGame(0);
+  const log: string[] = [];
+  const seen = new Set(s.discovered);
+  let rate = 0;
+  let collapsedAt = 0;
+  const T = (opts.hours ?? 4.5) * 3600;
+  let nextDecide = 0;
+  let lastReport = 0;
+  for (let t = 0; t < T; t += 1) {
+    if (t >= nextDecide) { decide(s, rate); nextDecide = t + 5; }
+    const r = tick(s, 1);
+    rate = rate * 0.9 + r.energy * 0.1;
+    for (const e of r.events) {
+      if (active && e.k === 'exotic') catchExotic(s, e.kind);
+      if (active && e.k === 'hoyle') resolveHoyle(s, 'good');
+    }
+    for (const d of s.discovered) if (!seen.has(d)) {
+      seen.add(d);
+      found[d] = t;
+      log.push(`${fmtTime(t).padStart(8)}  discovered ${d.padEnd(3)} energy/s ${fmtEnergy(rate)}`);
+    }
+    if (CHECKPOINTS.includes(t)) {
+      const m = computeMods(s); const c = colliderStats(s, m);
+      log.push(`  @${fmtTime(t).padStart(7)}  income ${fmtEnergy(rate)}/s  total ${fmtEnergy(s.runEnergy)}  lv ${Object.entries(s.channels).filter(([, v]) => v).map(([k, v]) => k + v).join(' ')}  beam ${c.beam.toFixed(1)} lumi ${c.lumi.toFixed(1)} eff ${c.eff.toFixed(2)} res ${s.research.length}  [${s.slots.map((x) => x ? x.t.slice(0, 2) + x.l : '·').join(' ')}]`);
+    }
+    if (!LOCK && t - lastReport >= (t < 600 ? 60 : 900)) {
+      lastReport = t;
+      const m = computeMods(s);
+      log.push(`${fmtTime(t).padStart(8)}  rate ${fmtEnergy(rate)}/s  lv ${JSON.stringify(s.channels)}  slots ${s.slots.map((x) => x ? x.t.slice(0, 2) + x.l : '·').join(' ')}  data ${s.data.toFixed(0)} res ${s.research.length} dust≈${stardustGain(s, m)}`);
+    }
+    if (canCollapse(s) && !collapsedAt && t >= (opts.collapseAfter ?? 2 * 3600)) {
+      const g = collapse(s);
+      collapsedAt = t;
+      collapseInfo = { t, gain: g };
+      log.push(`${fmtTime(t).padStart(8)}  COLLAPSE +${g} stardust`);
+      buyPerk(s, 'cosmic');
+      for (let k = 0; k < 30; k++) for (const p of PERKS) buyPerk(s, p.id);
+      log.push(`          perks ${JSON.stringify(s.perks)}`);
+      seen.clear(); // report rediscoveries timing in run 2 as new ones only
+      for (const d of s.discovered) seen.add(d);
+    }
+  }
+  return { log, found, collapse: collapseInfo };
+}
