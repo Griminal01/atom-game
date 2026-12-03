@@ -1,5 +1,5 @@
 import { CHANNELS, CHANNEL_BY_ID, type ChannelId } from '../data/channels';
-import { BASE_COOLING, COMP_BY_ID, IP_SLOT, type CompType } from '../data/components';
+import { BASE_COOLING, COMP_BY_ID, RINGS, isIP, ringOf, type CompType } from '../data/components';
 import { PERKS } from '../data/perks';
 import { PAPER_ENERGY, REFINEMENTS, REFINE_UNLOCK, paperCost } from '../data/refinements';
 import { RESEARCH, RESEARCH_BY_ID } from '../data/research';
@@ -108,9 +108,18 @@ export interface SlotStat {
   active: boolean;
 }
 
+export interface RingStat {
+  bend: number;
+  accel: number;
+  quad: number;
+}
+
 export interface ColliderStats {
-  bend: number; // MeV
-  accel: number; // MeV
+  bend: number; // MeV, Booster
+  accel: number; // MeV, Booster
+  /** Synchrotron energy multiplier (1 with no Synchrotron) */
+  boost: number;
+  rings: RingStat[];
   beam: number; // MeV
   lumi: number;
   heat: number;
@@ -122,15 +131,18 @@ export interface ColliderStats {
 }
 
 export function colliderStats(s: GameState, m: Mods): ColliderStats {
-  const n = s.slots.length;
-  let bend = 0, accel = 0, quad = 0, heat = 0, cooling = BASE_COOLING, data = 0;
+  let heat = 0, cooling = BASE_COOLING, data = 0;
   const slots: SlotStat[] = [];
-  for (let i = 0; i < n; i++) {
+  const rs: RingStat[] = RINGS.map(() => ({ bend: 0, accel: 0, quad: 0 }));
+  for (let i = 0; i < s.slots.length; i++) {
     const sl = s.slots[i];
-    if (!sl) { slots.push({ out: 0, heat: 0, bonus: 1, active: false }); continue; }
+    const ri = ringOf(i);
+    if (!sl || ri < 0 || ri >= s.rings) { slots.push({ out: 0, heat: 0, bonus: 1, active: false }); continue; }
+    const { start, n } = RINGS[ri];
     const active = sl.q <= s.time;
-    const left = s.slots[(i - 1 + n) % n];
-    const right = s.slots[(i + 1) % n];
+    // neighbours wrap round their own ring
+    const left = s.slots[start + ((i - start - 1 + n) % n)];
+    const right = s.slots[start + ((i - start + 1) % n)];
     const nb = [left, right];
     let bonus = 1;
     for (const o of nb) {
@@ -139,16 +151,17 @@ export function colliderStats(s: GameState, m: Mods): ColliderStats {
       if (sl.t === 'quad' && o.t === 'dipole') bonus *= 1 + 0.5 * m.adjacency;
       if (sl.t === 'rf' && o.t === 'rf') bonus *= 1 + 0.2 * m.adjacency;
     }
-    if (sl.t === 'detector' && i === IP_SLOT) bonus *= m.ipBonus;
+    if (sl.t === 'detector' && isIP(i)) bonus *= m.ipBonus;
     const def = COMP_BY_ID[sl.t];
     const out = active ? def.base * power(sl.l) * bonus * typeMult(sl.t, m) : 0;
     const h = active ? def.heat * sl.l : 0;
     slots.push({ out, heat: h, bonus, active });
     heat += h;
+    const r = rs[ri];
     switch (sl.t) {
-      case 'dipole': bend += out; break;
-      case 'rf': accel += out; break;
-      case 'quad': quad += out; break;
+      case 'dipole': r.bend += out; break;
+      case 'rf': r.accel += out; break;
+      case 'quad': r.quad += out; break;
       case 'cryo': cooling += out; break;
       case 'detector': data += out; break;
     }
@@ -156,9 +169,12 @@ export function colliderStats(s: GameState, m: Mods): ColliderStats {
   heat *= m.heat;
   const ratio = heat / cooling;
   const eff = ratio > 1 ? 1 / ratio : 1;
-  const beam = Math.min(bend, accel);
-  const lumi = 1 + quad;
-  return { bend, accel, beam, lumi, heat, cooling, ratio, eff, dataRate: data, slots };
+  const b = rs[0];
+  // the Synchrotron multiplies the injected beam by its own (weaker of bend/accel) gain
+  const boost = s.rings > 1 ? 1 + Math.min(rs[1].bend, rs[1].accel) : 1;
+  const beam = Math.min(b.bend, b.accel) * boost;
+  const lumi = rs.slice(0, s.rings).reduce((a, r) => a * (1 + r.quad), 1);
+  return { bend: b.bend, accel: b.accel, boost, rings: rs, beam, lumi, heat, cooling, ratio, eff, dataRate: data, slots };
 }
 
 function typeMult(t: CompType, m: Mods): number {
@@ -264,17 +280,19 @@ export const SOURCE_BUILD_COST = 5e8;
 
 // ---------- collider costs ----------
 
-export function placeCost(s: GameState, t: CompType, m = computeMods(s)): number {
+/** Price of placing a component on a ring; each ring counts its own parts of that type. */
+export function placeCost(s: GameState, t: CompType, m = computeMods(s), ring = 0): number {
   const def = COMP_BY_ID[t];
-  const count = s.slots.filter((x) => x && x.t === t).length;
-  return def.placeBase * Math.pow(def.placeGrowth, count) * m.compDiscount;
+  const r = RINGS[ring];
+  const count = s.slots.slice(r.start, r.start + r.n).filter((x) => x && x.t === t).length;
+  return def.placeBase * Math.pow(def.placeGrowth, count) * m.compDiscount * r.costMult;
 }
 
 export function upgradeCost(s: GameState, slot: number, m = computeMods(s)): number {
   const sl = s.slots[slot];
   if (!sl) return Infinity;
   const def = COMP_BY_ID[sl.t];
-  return def.upBase * Math.pow(def.upGrowth, sl.l) * m.compDiscount;
+  return def.upBase * Math.pow(def.upGrowth, sl.l) * m.compDiscount * RINGS[ringOf(slot)].costMult;
 }
 
 // ---------- research / scientists / perks ----------

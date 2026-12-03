@@ -52,6 +52,37 @@ export const COMPONENTS: CompDef[] = [
 
 export const COMP_BY_ID = Object.fromEntries(COMPONENTS.map((c) => [c.id, c])) as Record<CompType, CompDef>;
 
-export const RING_SLOTS = 12;
+/**
+ * Nested rings, CERN-style. Slots are one flat array: the Booster is 0..11 and
+ * the Synchrotron 12..27. The Booster's beam is injected into the Synchrotron,
+ * which multiplies it; each ring's quadrupoles multiply luminosity.
+ */
+export interface RingDef {
+  id: 'booster' | 'synch';
+  name: string;
+  start: number;
+  n: number;
+  /** price multiplier for parts on this ring: bigger magnets for a bigger ring */
+  costMult: number;
+  blurb: string;
+}
+
+export const RINGS: RingDef[] = [
+  { id: 'booster', name: 'Booster', start: 0, n: 12, costMult: 1, blurb: 'Your first ring. Sets the injection energy.' },
+  { id: 'synch', name: 'Synchrotron', start: 12, n: 16, costMult: 1e9, blurb: 'Takes the Booster\'s beam and multiplies it. Its quadrupoles multiply luminosity.' },
+];
+
+/** Slots across every ring. */
+export const RING_SLOTS = RINGS.reduce((a, r) => a + r.n, 0);
+/** The Booster's interaction point (kept for the single-ring layout). */
 export const IP_SLOT = 0;
+
+export function ringOf(i: number): number {
+  return RINGS.findIndex((r) => i >= r.start && i < r.start + r.n);
+}
+
+/** Each ring's top slot is where its beams cross. */
+export function isIP(i: number): boolean {
+  return RINGS.some((r) => r.start === i);
+}
 export const BASE_COOLING = 10;

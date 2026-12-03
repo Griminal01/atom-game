@@ -4,7 +4,7 @@ import { BEAT, beatPhase } from '../beat';
 import type { SlotStat } from '../core/rules';
 import type { ExoticKind } from '../core/sim';
 import type { Slot } from '../core/state';
-import { COMP_BY_ID } from '../data/components';
+import { COMP_BY_ID, RING_SLOTS, RINGS, ringOf } from '../data/components';
 import { ISOTOPES, type Iso } from '../data/isotopes';
 import { backgroundCanvas, dotTex, glowTex, nucleusTex, ringTex, streakTex, swirlTex } from './textures';
 import { Texture as PixiTexture } from 'pixi.js';
@@ -25,6 +25,8 @@ export interface RenderView {
   quality: Quality;
   /** false before the Ion Source exists: only hand-fired bunches circulate */
   beamOn: boolean;
+  /** rings built: 2 adds the Synchrotron around the Booster */
+  rings: number;
 }
 
 interface Particle {
@@ -62,7 +64,7 @@ const EXOTIC_STYLE: Record<ExoticKind, { color: number; label: string }> = {
   darkmatter: { color: 0x9aa5ff, label: '?' },
 };
 
-const SLOTS = 12;
+const SLOTS = RING_SLOTS;
 
 export class Renderer {
   app = new Application();
@@ -90,7 +92,12 @@ export class Renderer {
   R = 100;
   private bgKey = '';
 
-  private bunches: Sprite[][] = [[], []];
+  /** [ring][direction] bunch sprites */
+  private bunches: Sprite[][][] = [[[], []], [[], []]];
+  /** 0 = Booster alone fills the view, 1 = zoomed out to show the Synchrotron around it */
+  private mix = 0;
+  private mixTarget = 0;
+  private mixInit = false;
   private bunchAngle = 0;
   /** start times (s) of hand-fired bunches */
   private shots: number[] = [];
@@ -162,15 +169,17 @@ export class Renderer {
     this.root.addChildAt(this.hitCore, 2);
 
     // bunches
-    for (let b = 0; b < 2; b++) {
-      for (let i = 0; i < 12 * 9; i++) {
-        const s = new Sprite(dotTex());
-        s.anchor.set(0.5);
-        s.blendMode = 'add';
-        s.tint = b === 0 ? 0xff4d6d : 0x4dc3ff;
-        s.visible = false;
-        this.beamLayer.addChild(s);
-        this.bunches[b].push(s);
+    for (let r = 0; r < 2; r++) {
+      for (let b = 0; b < 2; b++) {
+        for (let i = 0; i < 12 * 9; i++) {
+          const s = new Sprite(dotTex());
+          s.anchor.set(0.5);
+          s.blendMode = 'add';
+          s.tint = b === 0 ? 0xff4d6d : 0x4dc3ff;
+          s.visible = false;
+          this.beamLayer.addChild(s);
+          this.bunches[r][b].push(s);
+        }
       }
     }
 
@@ -241,8 +250,10 @@ export class Renderer {
       for (const s of this.stars.children) s.position.set(Math.random() * this.W, Math.random() * this.H);
     }
     this.ringGlow.position.set(this.cx, this.cy);
-    this.ringGlow.scale.set((this.R / 77) * 1.0);
-    this.hitCore.hitArea = new Circle(this.cx, this.cy, this.R * 0.82);
+    const Ro = this.ringR(0) * (1 - this.mix) + this.ringR(1) * this.mix;
+    this.ringGlow.scale.set((Ro / 77) * 1.0);
+    // the core is the tap target; with two rings keep it inside the Booster so Synchrotron slots stay tappable
+    this.hitCore.hitArea = new Circle(this.cx, this.cy, this.mix > 0.5 ? this.ringR(0) * 1.05 : this.R * 0.82);
     for (const n of this.slotNodes) n.key = '';
     this.floaterKey = '';
   }
@@ -279,34 +290,46 @@ export class Renderer {
     this.bunchAngle += speed * dt;
     const perBeam = Math.max(2, Math.min(this.quality === 'low' ? 5 : 10, 2 + Math.floor(Math.log2(lumi) * 1.2)));
     const trail = this.quality === 'low' ? 3 : 8;
-    const R = this.R;
+    // the zoom-out to the Synchrotron eases in over a couple of seconds
+    if (this.mix !== this.mixTarget) {
+      const d = this.mixTarget - this.mix;
+      this.mix = Math.abs(d) < 0.003 ? this.mixTarget : this.mix + d * Math.min(1, dt * 1.6);
+      this.layout();
+      if (v) this.drawRing(v);
+    }
+    const R = this.coreR();
     // hand-fired bunches: injected at the bottom, they meet at the interaction point and fade
     const SHOT = 0.45;
     this.shots = this.shots.filter((t0) => now - t0 < SHOT * 1.6).slice(-10);
     const beamOn = v?.beamOn ?? true;
-    for (let b = 0; b < 2; b++) {
-      const dir = b === 0 ? 1 : -1;
-      const sprites = this.bunches[b];
-      let k = 0;
-      const list = beamOn
-        ? Array.from({ length: perBeam }, (_, i) => ({ base: -Math.PI / 2 + dir * this.bunchAngle + (i / perBeam) * Math.PI * 2, a: 1 }))
-        : this.shots.map((t0) => {
-            const f = (now - t0) / SHOT;
-            return { base: Math.PI / 2 + dir * Math.min(f, 1) * Math.PI, a: f < 1 ? 1 : Math.max(0, 1 - (f - 1) / 0.6) };
-          });
-      for (const { base, a: fade } of list) {
-        for (let j = 0; j < trail; j++) {
-          const s = sprites[k++];
-          const a = base - dir * j * 0.032;
-          const rr = R + (b === 0 ? -2 : 2);
-          s.visible = true;
-          s.position.set(this.cx + Math.cos(a) * rr, this.cy + Math.sin(a) * rr);
-          const f = 1 - j / trail;
-          s.alpha = f * (j === 0 ? 1 : 0.6) * fade;
-          s.scale.set((j === 0 ? 0.55 : 0.4 * f + 0.1) * (R / 140));
+    for (let r = 0; r < 2; r++) {
+      const rr0 = this.ringR(r);
+      const ringA = this.ringAlpha(r);
+      for (let b = 0; b < 2; b++) {
+        const dir = b === 0 ? 1 : -1;
+        const sprites = this.bunches[r][b];
+        let k = 0;
+        const list = ringA <= 0.01 ? []
+          : beamOn
+            ? Array.from({ length: perBeam }, (_, i) => ({ base: -Math.PI / 2 + dir * this.bunchAngle * (r ? 0.8 : 1) + (i / perBeam) * Math.PI * 2, a: ringA }))
+            : r === 0 ? this.shots.map((t0) => {
+                const f = (now - t0) / SHOT;
+                return { base: Math.PI / 2 + dir * Math.min(f, 1) * Math.PI, a: f < 1 ? 1 : Math.max(0, 1 - (f - 1) / 0.6) };
+              }) : [];
+        for (const { base, a: fade } of list) {
+          for (let j = 0; j < trail; j++) {
+            const s = sprites[k++];
+            const a = base - dir * j * (r ? 0.024 : 0.032);
+            const rr = rr0 + (b === 0 ? -2 : 2);
+            s.visible = true;
+            s.position.set(this.cx + Math.cos(a) * rr, this.cy + Math.sin(a) * rr);
+            const f = 1 - j / trail;
+            s.alpha = f * (j === 0 ? 1 : 0.6) * fade;
+            s.scale.set((j === 0 ? 0.55 : 0.4 * f + 0.1) * (Math.max(rr0, 60) / 140));
+          }
         }
+        for (; k < sprites.length; k++) sprites[k].visible = false;
       }
-      for (; k < sprites.length; k++) sprites[k].visible = false;
     }
 
     // core
@@ -314,7 +337,7 @@ export class Renderer {
     const pulse = Math.exp(-phase * 7);
     this.corePulse = Math.max(0, this.corePulse - dt * 3);
     const col = v?.coreColor ?? 0xff6b8a;
-    const rc = R * 0.27 * (1 + 0.05 * pulse + 0.12 * this.corePulse);
+    const rc = R * (0.27 + 0.08 * this.mix) * (1 + 0.05 * pulse + 0.12 * this.corePulse);
     this.coreGlow.position.set(this.cx, this.cy);
     this.coreGlow.tint = col;
     this.coreGlow.scale.set((rc * 3.4) / 128);
@@ -427,36 +450,83 @@ export class Renderer {
 
   // ---------------------------------------------------------------- ring
 
+  /** Radius of ring r on screen: the Booster shrinks into the middle as the Synchrotron appears. */
+  ringR(r: number): number {
+    return r === 0 ? this.R * (1 - 0.56 * this.mix) : this.R * (1.7 - 0.7 * this.mix);
+  }
+
+  ringAlpha(r: number): number {
+    return r === 0 ? 1 : this.mix;
+  }
+
+  /** The core sits inside the Booster. */
+  private coreR(): number {
+    return this.ringR(0);
+  }
+
+  /** Where beams cross on the outermost ring: collisions happen here. */
+  private ipPos(): { x: number; y: number; a: number } {
+    return this.slotPos(this.mix > 0.5 ? RINGS[1].start : 0);
+  }
+
   slotPos(i: number): { x: number; y: number; a: number } {
-    const a = -Math.PI / 2 + (i / SLOTS) * Math.PI * 2;
-    return { x: this.cx + Math.cos(a) * this.R, y: this.cy + Math.sin(a) * this.R, a };
+    const ri = Math.max(0, ringOf(i));
+    const ring = RINGS[ri];
+    const a = -Math.PI / 2 + ((i - ring.start) / ring.n) * Math.PI * 2;
+    const R = this.ringR(ri);
+    return { x: this.cx + Math.cos(a) * R, y: this.cy + Math.sin(a) * R, a };
+  }
+
+  /** Zoom out to reveal the Synchrotron (animated), or snap to it on load. */
+  setRings(n: number, animate: boolean): void {
+    this.mixTarget = n > 1 ? 1 : 0;
+    if (!animate) { this.mix = this.mixTarget; this.layout(); }
   }
 
   private drawRing(v: RenderView): void {
     const g = this.ringG;
-    const R = this.R;
     g.clear();
-    // beam pipe
-    g.circle(this.cx, this.cy, R).stroke({ width: Math.max(6, R * 0.06), color: 0x121a3d, alpha: 1 });
-    g.circle(this.cx, this.cy, R).stroke({ width: 1.5, color: 0x5a78ff, alpha: 0.55 });
-    g.circle(this.cx, this.cy, R * 1.075).stroke({ width: 1, color: 0x2a3880, alpha: 0.5 });
-    g.circle(this.cx, this.cy, R * 0.925).stroke({ width: 1, color: 0x2a3880, alpha: 0.5 });
-    // ticks
+    if (!this.mixInit) { this.mixInit = true; this.setRings(v.rings, false); }
+    else if ((v.rings > 1 ? 1 : 0) !== this.mixTarget) this.setRings(v.rings, true);
+    for (let r = 0; r < 2; r++) {
+      const R = this.ringR(r);
+      const al = this.ringAlpha(r);
+      if (al <= 0.01) continue;
+      // beam pipe
+      g.circle(this.cx, this.cy, R).stroke({ width: Math.max(r ? 7 : 6, R * 0.06 * (r ? 0.7 : 1)), color: 0x121a3d, alpha: al });
+      g.circle(this.cx, this.cy, R).stroke({ width: 1.5, color: r ? 0x7c5cff : 0x5a78ff, alpha: 0.55 * al });
+      g.circle(this.cx, this.cy, R * 1.075).stroke({ width: 1, color: 0x2a3880, alpha: 0.5 * al });
+      g.circle(this.cx, this.cy, R * 0.925).stroke({ width: 1, color: 0x2a3880, alpha: 0.5 * al });
+    }
+    // ticks round the outermost ring
+    const Ro = this.mix > 0.5 ? this.ringR(1) : this.ringR(0);
     for (let k = 0; k < 72; k++) {
       const a = (k / 72) * Math.PI * 2;
-      const r1 = R * 1.1, r2 = R * (k % 6 === 0 ? 1.16 : 1.13);
+      const r1 = Ro * 1.1, r2 = Ro * (k % 6 === 0 ? 1.16 : 1.13);
       g.moveTo(this.cx + Math.cos(a) * r1, this.cy + Math.sin(a) * r1).lineTo(this.cx + Math.cos(a) * r2, this.cy + Math.sin(a) * r2);
     }
     g.stroke({ width: 1, color: 0x3a4a9a, alpha: 0.5 });
+    // transfer line: the Booster injects into the Synchrotron at the bottom
+    if (this.mix > 0.01) {
+      const y1 = this.cy + this.ringR(0), y2 = this.cy + this.ringR(1);
+      g.moveTo(this.cx, y1).lineTo(this.cx, y2).stroke({ width: 3, color: 0x7c5cff, alpha: 0.5 * this.mix });
+      g.moveTo(this.cx, y1).lineTo(this.cx, y2).stroke({ width: 1, color: 0xd0bfff, alpha: 0.9 * this.mix });
+    }
     // interaction point marker
-    const ip = this.slotPos(0);
-    g.circle(ip.x, ip.y, R * 0.2).stroke({ width: 1, color: 0xc77dff, alpha: 0.35 });
+    const ip = this.ipPos();
+    g.circle(ip.x, ip.y, Ro * 0.2 * (this.mix > 0.5 ? 0.6 : 1)).stroke({ width: 1, color: 0xc77dff, alpha: 0.35 });
 
     const heatHot = v.heatRatio > 1;
     const blink = Math.sin(performance.now() / 120) > 0;
     for (let i = 0; i < SLOTS; i++) {
       const node = this.slotNodes[i];
       const sl = v.slots[i];
+      const ri = ringOf(i);
+      const ringA = this.ringAlpha(ri);
+      node.c.visible = ringA > 0.01;
+      node.c.alpha = ringA;
+      if (!node.c.visible) continue;
+      const R = this.ringR(ri) * (ri === 0 ? 1 : 0.85);
       const p = this.slotPos(i);
       const quenched = !!sl && sl.q > v.simTime;
       const sel = v.selectedSlot === i;
@@ -592,7 +662,7 @@ export class Renderer {
 
   /** A fusion event at the interaction point; the product nucleus spirals into the core. */
   collision(color: number, product: Iso | null, big = false): void {
-    const ip = this.slotPos(0);
+    const ip = this.ipPos();
     const R = this.R;
     this.flash(ip.x, ip.y, color, R * (big ? 0.9 : 0.55));
     this.flash(ip.x, ip.y, 0xffffff, R * 0.25, 0.2);
@@ -639,7 +709,7 @@ export class Renderer {
     t.style.fontSize = size * Math.min(1, Math.max(0.6, this.R / 110)); // shrink with the mini ring
     t.anchor.set(0.5);
     t.visible = true;
-    const ip = this.slotPos(0);
+    const ip = this.ipPos();
     t.position.set(x ?? ip.x + (Math.random() - 0.5) * 30, y ?? ip.y + 46); // inside the ring, clear of the HUD pills
     this.popupLayer.addChild(t);
     this.popups.push({ t, life: 0, max: life, vy: -34 });

@@ -1,7 +1,7 @@
 import { fmtEnergy, fmtNum } from '../core/format';
 import { barrierOf, channelUnlocked, colliderStats, computeMods, power } from '../core/rules';
 import { CHANNELS } from '../data/channels';
-import { COMP_BY_ID, COMPONENTS, IP_SLOT } from '../data/components';
+import { COMP_BY_ID, COMPONENTS, RINGS, isIP, ringOf } from '../data/components';
 import { game } from '../game';
 import { IconBolt } from './icons';
 import { AutoChip } from './lab';
@@ -21,13 +21,19 @@ export function ColliderPanel() {
     .map((d) => ({ d, b: barrierOf(d.id, m) }))
     .filter((x) => x.b > c.beam)
     .sort((a, b) => a.b - b.b)[0];
+  const two = s.rings > 1;
+  const rv = two ? game.ringView.value : 0;
+  const ring = RINGS[rv];
+  const rs = c.rings[rv];
+  // which part limits the ring on view
+  const weak = rs.bend <= rs.accel ? 'Dipoles' : 'RF cavities';
 
   return (
     <>
       <div class="sec-h">
         <div>
-          <h2>Collider Ring</h2>
-          <div class="sub">Tap a slot here or on the ring. Neighbours matter.</div>
+          <h2>{two ? 'Accelerator Complex' : 'Collider Ring'}</h2>
+          <div class="sub">{two ? 'Booster → Synchrotron. Tap a slot here or on a ring.' : 'Tap a slot here or on the ring. Neighbours matter.'}</div>
         </div>
         {m.autoUpgrade && <AutoChip k="autoUpgrade" label="PID" />}
       </div>
@@ -52,14 +58,30 @@ export function ColliderPanel() {
       <div class="stat-line">
         {need ? (
           <span style={{ color: 'var(--amber)' }}>
-            <b style={{ color: 'inherit' }}>{need.d.name}</b> needs {fmtMeV(need.b)}. Beam is the lower of bending ({fmtMeV(c.bend)}) and acceleration ({fmtMeV(c.accel)}): upgrade {c.bend <= c.accel ? 'Dipoles' : 'RF cavities'}.
+            <b style={{ color: 'inherit' }}>{need.d.name}</b> needs {fmtMeV(need.b)}.{' '}
+            {two
+              ? <>Beam = Booster {fmtMeV(Math.min(c.bend, c.accel))} × Synchrotron ×{fmtNum(c.boost, true)}: upgrade {weak} on the {ring.name}.</>
+              : <>Beam is the lower of bending ({fmtMeV(c.bend)}) and acceleration ({fmtMeV(c.accel)}): upgrade {weak}.</>}
           </span>
+        ) : two ? (
+          <>Booster <b>{fmtMeV(Math.min(c.bend, c.accel))}</b> × Synchrotron <b>×{fmtNum(c.boost, true)}</b> · Cooling <b>{fmtNum(c.heat, true)}/{fmtNum(c.cooling, true)}</b>{c.ratio > 1 && <span style={{ color: 'var(--red)' }}> · overheating: output ×{c.eff.toFixed(2)}</span>}</>
         ) : (
           <>Bend <b>{fmtMeV(c.bend)}</b> · Accel <b>{fmtMeV(c.accel)}</b> · Cooling <b>{fmtNum(c.heat, true)}/{fmtNum(c.cooling, true)}</b>{c.ratio > 1 && <span style={{ color: 'var(--red)' }}> · overheating: output ×{c.eff.toFixed(2)}, quench risk</span>}</>
         )}
       </div>
-      <div class="minis">
-        {s.slots.map((sl, i) => {
+      {two && (
+        <div class="seg ring-seg">
+          {RINGS.map((r, i) => (
+            <button key={r.id} class={rv === i ? 'on' : ''} onClick={() => { game.ringView.value = i; game.slot.value = null; game.bump(); }}>
+              {r.name}<span class="num">{i === 0 ? fmtMeV(Math.min(c.bend, c.accel)) : `×${fmtNum(c.boost, true)}`}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {two && <div class="ring-blurb">{ring.blurb}{rv === 1 && ' Parts here cost more: bigger magnets for a bigger ring.'}</div>}
+      <div class={`minis ${ring.n > 12 ? 'm16' : ''}`}>
+        {s.slots.slice(ring.start, ring.start + ring.n).map((sl, k) => {
+          const i = ring.start + k;
           const q = !!sl && sl.q > s.time;
           const def = sl ? COMP_BY_ID[sl.t] : null;
           return (
@@ -69,10 +91,10 @@ export function ColliderPanel() {
               style={{ '--c': def?.css }}
               onClick={() => game.slotTapped(i)}
             >
-              {i === IP_SLOT && <span class="ip">IP</span>}
+              {isIP(i) && <span class="ip">IP</span>}
               {(c.slots[i]?.bonus ?? 1) > 1.01 && <span class="bn" />}
               <b>{def ? def.short : '+'}</b>
-              {sl ? `Lv ${sl.l}` : `S${i + 1}`}
+              {sl ? `Lv ${sl.l}` : `S${k + 1}`}
             </button>
           );
         })}
@@ -101,11 +123,11 @@ function SlotDetail({ slot }: { slot: number }) {
   if (!sl) {
     return (
       <div class="detail">
-        <h3>Empty slot {slot + 1}{slot === IP_SLOT ? ' · Interaction point' : ''}</h3>
+        <h3>Empty slot {slot - RINGS[Math.max(0, ringOf(slot))].start + 1}{isIP(slot) ? ' · Interaction point' : ''}</h3>
         <p>Place a component. Placing more of the same type gets pricier.</p>
         <div class="opts">
           {COMPONENTS.map((d) => {
-            const cost = game.placeCost(d.id);
+            const cost = game.placeCost(d.id, slot);
             const ok = cost <= s.energy;
             return (
               <button key={d.id} class={`opt ${ok ? 'ok' : ''}`} style={{ '--c': d.css }} onClick={() => game.place(slot, d.id)}>
@@ -135,7 +157,7 @@ function SlotDetail({ slot }: { slot: number }) {
         <div class="grow">
           <h3 style={{ color: d.css }}>{d.name} · Lv {sl.l}</h3>
         </div>
-        <span class="pill">Slot {slot + 1}</span>
+        <span class="pill">{s.rings > 1 ? `${RINGS[ringOf(slot)].name} ` : 'Slot '}{slot - RINGS[ringOf(slot)].start + 1}</span>
       </div>
       <p>{d.desc}</p>
       <div class="kv">

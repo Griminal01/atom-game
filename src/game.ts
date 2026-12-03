@@ -17,7 +17,7 @@ import { type ExoticKind, type SimEvent, type TickResult } from './core/sim';
 import { RESEARCH_BY_ID } from './data/research';
 import { newGame, type GameState } from './core/state';
 import { CHANNEL_BY_ID, CHANNELS, type ChannelId } from './data/channels';
-import type { CompType } from './data/components';
+import { ringOf, type CompType } from './data/components';
 import { ELEMENT_BY_SYM } from './data/elements';
 import { ISOTOPES, type Iso } from './data/isotopes';
 import { haptic, setHaptics } from './platform/haptics';
@@ -60,6 +60,8 @@ class Game {
   moveFrom = signal<number | null>(null);
   /** bottom sheet pulled up to show more of the panel */
   sheetBig = signal(false);
+  /** which ring the Collider panel shows (0 Booster, 1 Synchrotron) */
+  ringView = signal(0);
   modal = signal<Modal | null>(null);
   toasts = signal<Toast[]>([]);
   hoyle = signal<null | { start: number }>(null);
@@ -67,6 +69,7 @@ class Game {
   /** tabs opened by the guided start that haven't been visited yet */
   newTabs = signal<Set<Tab>>(new Set());
   private lastTut = 0;
+  private zoomHold = false;
   private openTabs = new Set<Tab>();
 
   /** smoothed rates for display */
@@ -223,6 +226,10 @@ class Game {
       case 'exotic':
         this.renderer.spawnExotic(e.kind);
         break;
+      case 'ring':
+        // hold the zoom-out until the discovery card is dismissed, so it is seen
+        this.zoomHold = true;
+        break;
       case 'unlock': {
         const d = CHANNEL_BY_ID[e.id];
         this.toast(`New reaction: ${d.name}`, d.eq, '#' + d.color.toString(16).padStart(6, '0'));
@@ -285,6 +292,7 @@ class Game {
       combo: s.combo,
       quality: s.settings.quality,
       beamOn: s.channels.source > 0,
+      rings: this.zoomHold ? 1 : s.rings,
     });
     synth.setBeam(c.beam);
   }
@@ -376,6 +384,7 @@ class Game {
   }
 
   slotTapped(i: number): void {
+    if (!tabOpen(this.s, 'collider')) return; // the guided start hasn't shown the Collider yet
     const sl = this.s.slots[i];
     if (sl && sl.q > this.s.time) { this.vent(i); return; }
     if (this.moveFrom.value !== null) {
@@ -389,9 +398,8 @@ class Game {
     } else {
       this.slot.value = i;
     }
-    this.tab.value = 'collider';
-    this.pushView();
-    this.bump();
+    this.ringView.value = Math.max(0, ringOf(i));
+    this.openTab('collider');
   }
 
   vent(i: number): void {
@@ -518,6 +526,23 @@ class Game {
     const m = this.modal.value;
     if (m?.k === 'intro') { this.s.seenIntro = true; saveGame(this.s); }
     this.modal.value = this.modalQueue.shift() ?? null;
+    if (!this.modal.value && this.zoomHold) this.revealSynchrotron();
+  }
+
+  /** The camera pulls back: the old ring becomes the Booster inside a new Synchrotron. */
+  private revealSynchrotron(): void {
+    this.zoomHold = false;
+    this.ringView.value = 1;
+    this.pushView();
+    synth.milestone();
+    haptic.discovery();
+    setTimeout(() => {
+      this.renderer.burstFx(0x7c5cff);
+      this.renderer.popup('SYNCHROTRON ONLINE', 0xd0bfff, this.renderer.cx, this.renderer.cy - this.renderer.R * 0.2, 22, 2.8);
+      this.toast('Synchrotron online', 'Your ring is now the Booster. It feeds a 16-slot Synchrotron that multiplies beam energy and luminosity.', '#b28dff', {
+        label: 'BUILD', fn: () => { this.openTab('collider'); },
+      });
+    }, 1200);
   }
 
   toast(text: string, sub?: string, color?: string, action?: Toast['action']): void {
@@ -568,7 +593,7 @@ class Game {
     return !channelUnlocked(this.s, id, computeMods(this.s));
   }
 
-  placeCost(t: CompType): number { return placeCost(this.s, t); }
+  placeCost(t: CompType, slot: number): number { return placeCost(this.s, t, computeMods(this.s), Math.max(0, ringOf(slot))); }
   upgradeCost(slot: number): number { return upgradeCost(this.s, slot); }
 }
 

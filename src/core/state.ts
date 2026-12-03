@@ -70,6 +70,8 @@ export interface GameState {
   settings: Settings;
   stats: { taps: number; hoylePerfect: number; exotics: number; quenches: number; reactions: number };
   seenIntro: boolean;
+  /** rings built (lifetime): 1 = Booster, 2 = + Synchrotron */
+  rings: number;
   /** guided-start step reached (see core/tutorial.ts); TUT_DONE once finished */
   tut: number;
 }
@@ -131,6 +133,7 @@ export function newGame(now = Date.now()): GameState {
     stats: { taps: 0, hoylePerfect: 0, exotics: 0, quenches: 0, reactions: 0 },
     seenIntro: false,
     tut: 0,
+    rings: 1,
   };
 }
 

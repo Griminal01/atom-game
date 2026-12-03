@@ -33,6 +33,7 @@ export function migrate(raw: Partial<GameState>): GameState {
   const fresh = newGame();
   const s = { ...fresh, ...raw } as GameState;
   if (raw.tut === undefined) s.tut = TUT_DONE; // saves from before the guided start skip it
+  if (s.discovered.includes('Ne')) s.rings = Math.max(s.rings, 2);
   s.stocks = { ...fresh.stocks, ...raw.stocks };
   s.channels = { ...fresh.channels, ...raw.channels };
   s.settings = { ...fresh.settings, ...raw.settings };

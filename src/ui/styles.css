@@ -345,3 +345,10 @@ textarea { width: 100%; height: 90px; border-radius: 12px; background: rgba(0, 0
 .sheet { animation: sheetin 0.45s cubic-bezier(0.2, 0.9, 0.3, 1); }
 @keyframes sheetin { from { transform: translateY(100%); } to { transform: none; } }
 .tab.fresh { color: #d7c4ff; }
+
+/* accelerator complex: ring switch */
+.ring-seg { display: flex; width: 100%; margin: 4px 0 6px; }
+.ring-seg button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 4px; }
+.ring-seg button .num { font-size: 10px; opacity: 0.75; font-weight: 600; }
+.ring-blurb { font-size: 11px; color: var(--muted); margin: 0 2px 8px; line-height: 1.35; }
+.minis.m16 { grid-template-columns: repeat(8, 1fr); }

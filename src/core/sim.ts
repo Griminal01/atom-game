@@ -12,7 +12,11 @@ export type SimEvent =
   | { k: 'quench'; slot: number }
   | { k: 'hoyle' }
   | { k: 'exotic'; kind: ExoticKind }
-  | { k: 'unlock'; id: ChannelId };
+  | { k: 'unlock'; id: ChannelId }
+  | { k: 'ring'; n: number };
+
+/** Discovering this element builds the second ring. */
+export const RING2_AT = 'Ne';
 
 export type ExoticKind = 'higgs' | 'muon' | 'pentaquark' | 'tetraquark' | 'darkmatter';
 
@@ -128,6 +132,11 @@ export function tick(s: GameState, dt: number, opts: TickOpts = {}): TickResult 
       s.discovered.push(d.sym);
       s.quarks += d.quarks;
       out.events.push({ k: 'discovery', sym: d.sym, quarks: d.quarks });
+      // carbon burning needs more beam than one ring gives: the Synchrotron comes online
+      if (d.sym === RING2_AT && s.rings < 2) {
+        s.rings = 2;
+        out.events.push({ k: 'ring', n: 2 });
+      }
     }
   }
   const m2 = computeMods(s);

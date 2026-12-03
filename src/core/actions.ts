@@ -1,5 +1,5 @@
 import type { ChannelId } from '../data/channels';
-import { COMP_BY_ID, type CompType } from '../data/components';
+import { COMP_BY_ID, ringOf, type CompType } from '../data/components';
 import { PERK_BY_ID } from '../data/perks';
 import { PAPER_TITLES } from '../data/refinements';
 import { RESEARCH_BY_ID } from '../data/research';
@@ -24,8 +24,9 @@ export function buyChannel(s: GameState, id: ChannelId, mode: 1 | 10 | 0 = 1): n
 }
 
 export function placeComponent(s: GameState, slot: number, t: CompType): boolean {
-  if (s.slots[slot]) return false;
-  const cost = placeCost(s, t);
+  const ring = ringOf(slot);
+  if (s.slots[slot] || ring < 0 || ring >= s.rings) return false;
+  const cost = placeCost(s, t, computeMods(s), ring);
   if (cost > s.energy) return false;
   s.energy -= cost;
   s.slots[slot] = { t, l: 1, q: 0 };
@@ -45,6 +46,7 @@ export function upgradeComponent(s: GameState, slot: number): boolean {
 /** Swap two slots (free): lets players rearrange for adjacency bonuses. */
 export function moveComponent(s: GameState, from: number, to: number): boolean {
   if (from === to || !s.slots[from]) return false;
+  if (ringOf(to) >= s.rings) return false;
   const a = s.slots[from];
   s.slots[from] = s.slots[to];
   s.slots[to] = a;

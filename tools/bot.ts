@@ -12,7 +12,7 @@ import { REFINEMENTS } from '../src/data/refinements';
 import { tick } from '../src/core/sim';
 import { step } from '../src/core/auto';
 import { newGame, type GameState } from '../src/core/state';
-import { COMPONENTS } from '../src/data/components';
+import { COMPONENTS, ringOf } from '../src/data/components';
 import { PERKS } from '../src/data/perks';
 import { SCIENTISTS } from '../src/data/scientists';
 import { fmtEnergy, fmtTime } from '../src/core/format';
@@ -37,10 +37,10 @@ function candidates(s: GameState): Action[] {
   s.slots.forEach((sl, i) => {
     if (sl) out.push({ label: `up:${sl.t}@${i}`, cost: upgradeCost(s, i), apply: (x) => upgradeComponent(x, i) });
   });
-  const empty = s.slots.map((sl, i) => (sl ? -1 : i)).filter((i) => i >= 0);
+  const empty = s.slots.map((sl, i) => (sl || ringOf(i) >= s.rings ? -1 : i)).filter((i) => i >= 0);
   for (const c of COMPONENTS) {
     for (const i of empty) {
-      out.push({ label: `place:${c.id}@${i}`, cost: placeCost(s, c.id), apply: (x) => placeComponent(x, i, c.id) });
+      out.push({ label: `place:${c.id}@${i}`, cost: placeCost(s, c.id, m, ringOf(i)), apply: (x) => placeComponent(x, i, c.id) });
     }
   }
   return out;
