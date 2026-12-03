@@ -4,6 +4,7 @@ import { CHANNELS } from '../data/channels';
 import { COMP_BY_ID, COMPONENTS, IP_SLOT } from '../data/components';
 import { game } from '../game';
 import { IconBolt } from './icons';
+import { AutoChip } from './lab';
 
 /** Three significant figures so values fit the compact stat boxes. */
 const fmtMeV = (v: number) => (v < 1000 ? `${v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0)} MeV` : fmtEnergy(v * 1e6));
@@ -28,6 +29,7 @@ export function ColliderPanel() {
           <h2>Collider Ring</h2>
           <div class="sub">Tap a slot here or on the ring. Neighbours matter.</div>
         </div>
+        {m.autoUpgrade && <AutoChip k="autoUpgrade" label="PID" />}
       </div>
       <div class="stats">
         <div class={`stat-box ${need ? 'warn' : ''}`}>

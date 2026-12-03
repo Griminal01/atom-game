@@ -12,6 +12,7 @@ export interface RefinementDef {
   color: string;
   base: number; // Data cost of level 1
   growth: number;
+  /** total multiplier at this level, e.g. ×1.09 */
   effect: (lvl: number) => string;
   apply: (m: Mods, lvl: number) => void;
 }
@@ -20,19 +21,19 @@ const pct = (x: number) => `×${x.toFixed(2)}`;
 
 export const REFINEMENTS: RefinementDef[] = [
   { id: 'calib', name: 'Magnet Calibration', per: 'Dipoles & RF +3%', color: '#4d8bff', base: 25000, growth: 1.7,
-    effect: (l) => `Dipoles & RF ${pct(Math.pow(1.03, l))}`,
+    effect: (l) => pct(Math.pow(1.03, l)),
     apply: (m, l) => { m.dipole *= Math.pow(1.03, l); m.rf *= Math.pow(1.03, l); } },
   { id: 'optics', name: 'Optics Tuning', per: 'Luminosity +3%', color: '#69db7c', base: 25000, growth: 1.7,
-    effect: (l) => `Quadrupoles ${pct(Math.pow(1.03, l))}`,
+    effect: (l) => pct(Math.pow(1.03, l)),
     apply: (m, l) => { m.quad *= Math.pow(1.03, l); } },
   { id: 'cryoeff', name: 'Cryoplant Efficiency', per: 'Cooling +5%', color: '#66e3ff', base: 15000, growth: 1.6,
-    effect: (l) => `Cryo ${pct(Math.pow(1.05, l))}`,
+    effect: (l) => pct(Math.pow(1.05, l)),
     apply: (m, l) => { m.cryo *= Math.pow(1.05, l); } },
   { id: 'reco', name: 'Reconstruction Software', per: 'Data +4%', color: '#c77dff', base: 30000, growth: 1.75,
-    effect: (l) => `Data ${pct(Math.pow(1.04, l))}`,
+    effect: (l) => pct(Math.pow(1.04, l)),
     apply: (m, l) => { m.data *= Math.pow(1.04, l); } },
   { id: 'rates', name: 'Rate Measurements', per: 'All reactions +2%', color: '#ffd43b', base: 50000, growth: 1.8,
-    effect: (l) => `All reactions ${pct(Math.pow(1.02, l))}`,
+    effect: (l) => pct(Math.pow(1.02, l)),
     apply: (m, l) => { m.allRate *= Math.pow(1.02, l); } },
 ];
 

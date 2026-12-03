@@ -171,9 +171,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .kv span:nth-child(even) { font-family: var(--display); font-weight: 600; text-align: right; }
 
 /* lab */
-.tree { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 8px; padding: 4px 0 8px; }
+.tree { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; padding: 4px 0 8px; }
 .tree svg.links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .node { position: relative; z-index: 1; min-height: 64px; border-radius: 14px; padding: 7px 6px; text-align: center; background: #0d1234; border: 1px solid var(--line); font-family: var(--display); font-size: 11px; font-weight: 600; line-height: 1.15; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.node .nm { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.node .ext { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--xc); }
 .node .c { font-size: 10px; color: var(--dim); display: flex; align-items: center; gap: 2px; }
 .node.done { border-color: var(--bc); background: color-mix(in srgb, var(--bc) 18%, #0d1234); box-shadow: 0 0 14px color-mix(in srgb, var(--bc) 35%, transparent); }
 .node.done .c { color: var(--bc); }
@@ -276,6 +278,9 @@ textarea { width: 100%; height: 90px; border-radius: 12px; background: rgba(0, 0
 
 /* very narrow phones (iPhone SE 1st gen, small Androids) */
 @media (max-width: 359px) {
+  .node { font-size: 10px; padding: 6px 4px; }
+  .refine .buy { min-width: 54px; }
+  .lab-seg button { font-size: 10.5px; }
   .card { grid-template-columns: 46px 1fr auto; gap: 8px; padding: 9px; }
   .card .ico { width: 46px; height: 46px; }
   .card .stat { font-size: 10.5px; gap: 4px; }
@@ -291,3 +296,34 @@ textarea { width: 100%; height: 90px; border-radius: 12px; background: rgba(0, 0
 .era-h b { font-size: 11px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--cyan); white-space: nowrap; }
 .era-h span { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .more-locked { text-align: center; font-family: var(--display); font-size: 11.5px; color: var(--dim); padding: 10px; border: 1px dashed var(--line); border-radius: 14px; margin: 4px 0 8px; }
+
+/* lab: segments, branches, detail, refine, publish */
+.lab-seg { display: flex; width: 100%; }
+.lab-seg button { flex: 1; position: relative; padding: 7px 4px; font-size: 11.5px; }
+.sdot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 6px var(--gold); margin-left: 4px; vertical-align: 2px; }
+.branch-chips { margin: 0 -12px 2px; padding: 0 12px 8px; }
+.bchip { padding: 5px 10px 5px 8px; gap: 6px; font-size: 11.5px; }
+.bchip .sw { width: 8px; height: 8px; border-radius: 2px; background: var(--bc); box-shadow: 0 0 6px var(--bc); }
+.branch { scroll-margin-top: 6px; margin-bottom: 6px; }
+.branch-h { display: flex; align-items: baseline; gap: 8px; margin: 12px 2px 8px; font-family: var(--display); border-bottom: 1px solid color-mix(in srgb, var(--bc) 30%, transparent); padding-bottom: 5px; }
+.branch-h b { font-size: 12px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--bc); white-space: nowrap; }
+.branch-h span { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.node-detail { position: sticky; bottom: 0; z-index: 5; margin: 8px -4px 0; padding: 12px; border-radius: 16px; background: linear-gradient(180deg, rgba(24, 28, 72, 0.98), rgba(10, 12, 32, 0.99)); border: 1px solid var(--bc); box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.6), 0 0 18px color-mix(in srgb, var(--bc) 30%, transparent); animation: tin 0.2s ease-out; }
+.node-detail h3 { margin: 0; font-family: var(--display); font-size: 15px; color: var(--bc); }
+.node-detail p { margin: 6px 0 8px; font-size: 12.5px; line-height: 1.4; color: var(--text); }
+.x-btn { width: 30px; height: 30px; border-radius: 50%; color: var(--muted); background: rgba(255, 255, 255, 0.06); font-size: 13px; }
+.reqs { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; }
+.reqs span { font-family: var(--display); font-size: 10.5px; padding: 3px 7px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--bc) 50%, transparent); color: var(--muted); }
+.reqs span.ok { color: var(--bc); background: color-mix(in srgb, var(--bc) 14%, transparent); }
+.refine { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 10px; margin-bottom: 8px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--line); border-left: 3px solid var(--bc); }
+.refine b { font-family: var(--display); font-size: 13.5px; }
+.refine .sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.refine .btns { display: flex; gap: 6px; }
+.refine .now { color: var(--bc); font-weight: 600; }
+.refine .buy { min-width: 64px; height: 46px; }
+.paper { padding: 12px; border-radius: 16px; background: linear-gradient(160deg, rgba(255, 212, 59, 0.08), rgba(255, 255, 255, 0.02)); border: 1px solid rgba(255, 212, 59, 0.35); margin-bottom: 10px; }
+.paper .title { font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-size: 13px; color: #ffe8a3; text-align: center; margin: 4px 0 10px; }
+.auto-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 999px; font-family: var(--display); font-weight: 700; font-size: 11px; letter-spacing: 0.6px; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line-2); background: rgba(255, 255, 255, 0.04); }
+.auto-chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+.auto-chip.on { color: #ff8cc6; border-color: #ff8cc6; background: rgba(255, 140, 198, 0.1); }
+.auto-chip.on i { background: #ff8cc6; box-shadow: 0 0 8px #ff8cc6; animation: blink 1.2s steps(2) infinite; }

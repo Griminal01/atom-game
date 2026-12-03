@@ -8,6 +8,7 @@ import { ISOTOPES, ISO_LIST, type Iso } from '../data/isotopes';
 import { game } from '../game';
 import { nucleusDataUrl } from '../render/textures';
 import { IconBolt } from './icons';
+import { AutoChip } from './lab';
 
 export function ReactorPanel() {
   game.version.value;
@@ -35,12 +36,15 @@ export function ReactorPanel() {
           <h2>Reactions</h2>
           <div class="sub">Each step feeds the next. Hydrogen is unlimited.</div>
         </div>
+        <div class="row" style={{ gap: '6px' }}>
+        {m.autoBuy && <AutoChip k="autoBuy" label="Auto" />}
         <div class="seg">
           {([1, 10, 0] as const).map((v) => (
             <button key={v} class={mode === v ? 'on' : ''} onClick={() => game.setSetting('buyMode', v)}>
               {v === 0 ? 'MAX' : `×${v}`}
             </button>
           ))}
+        </div>
         </div>
       </div>
       {stocks.length > 0 && (
