@@ -86,7 +86,7 @@ function Goal() {
         <div class="tile" style={{ borderStyle: 'solid', color: '#ffe8a3' }}>✦</div>
         <div class="body" style={{ textAlign: 'left' }}>
           <div class="t"><span>{ready ? 'Stellar Collapse ready' : 'Every element in reach found'}</span></div>
-          <div class="h">{ready ? 'Trade this star for Stardust and unlock Cosmic Rays' : 'Keep building energy for a bigger Collapse'}</div>
+          <div class="h">{ready ? (s.collapses === 0 ? 'Trade this star for Stardust and unlock Cosmic Rays' : 'Trade this star for Stardust') : 'Keep building energy for a bigger Collapse'}</div>
         </div>
       </button>
     );
@@ -144,7 +144,7 @@ function Pills() {
   return (
     <div class="pills">
       <span class="pill">Beam <b class="num">{c.beam < 1000 ? c.beam.toFixed(2) + ' MeV' : fmtEnergy(c.beam * 1e6)}</b></span>
-      <span class="pill">Lumi <b class="num">×{c.lumi.toFixed(1)}</b></span>
+      <span class="pill">Lumi <b class="num">×{fmtNum(c.lumi, true)}</b></span>
       <span class={`pill ${c.ratio > 1 ? 'hot' : ''}`}>Heat <b class="num">{Math.round(c.ratio * 100)}%</b></span>
       {photoShare(s, m) > 0.02 && <span class="pill hot">Iron core <b class="num">−{Math.round(photoShare(s, m) * 100)}%</b></span>}
       {s.combo > 0 && <span class="pill combo">Resonance <b class="num">×{(1 + s.combo * 0.02).toFixed(2)}</b></span>}
