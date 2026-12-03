@@ -10,6 +10,7 @@ const ROW_H = 66;
 const GAP = 14;
 
 export function LabPanel() {
+  game.version.value; // subscribe: hook-state components skip parent re-renders under @preact/signals
   const s = game.s;
   const [sel, setSel] = useState<string | null>(null);
   const rows = Math.max(...RESEARCH.map((r) => r.y)) + 1;

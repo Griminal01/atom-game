@@ -395,8 +395,17 @@ class Game {
     haptic.discovery();
     saveGame(this.s);
     this.cinematic = true;
-    await this.renderer.playDiscovery(el.z, iso.n, Renderer.coreColorFor(sym));
-    this.cinematic = false;
+    try {
+      // never let a stalled animation hold the discovery card (and the modal queue) hostage
+      await Promise.race([
+        this.renderer.playDiscovery(el.z, iso.n, Renderer.coreColorFor(sym)),
+        new Promise((r) => setTimeout(r, 4000)),
+      ]);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      this.cinematic = false;
+    }
     this.showModal({ k: 'discovery', sym, quarks });
   }
 

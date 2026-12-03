@@ -10,6 +10,7 @@ import { nucleusDataUrl } from '../render/textures';
 import { IconBolt } from './icons';
 
 export function ReactorPanel() {
+  game.version.value;
   const s = game.s;
   const mode = s.settings.buyMode;
   const stocks = ISO_LIST.filter((k) => k !== 'p' && s.stocks[k] >= 1);

@@ -49,7 +49,7 @@ function Tile({ sym, unknown }: { sym: string; unknown?: boolean }) {
 function nucleusFor(sym: string): string {
   const e = ELEMENT_BY_SYM[sym];
   const a = Math.max(1, Math.round(parseFloat(e.mass.replace(/[()]/g, ''))));
-  return nucleusDataUrl(e.z, Math.max(0, a - e.z), e.z > 20 ? 4 : 8);
+  return nucleusDataUrl(e.z, Math.max(0, a - e.z), e.z <= 2 ? 22 : e.z <= 10 ? 12 : e.z > 20 ? 4 : 8);
 }
 
 function Discovery({ sym, quarks }: { sym: string; quarks: number }) {
@@ -118,6 +118,7 @@ function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
 }
 
 function Settings() {
+  game.version.value;
   const st = game.s.settings;
   const [text, setText] = useState('');
   const [msg, setMsg] = useState('');

@@ -6,6 +6,7 @@ import { game } from '../game';
 import { IconDust } from './icons';
 
 export function CosmosPanel() {
+  game.version.value; // subscribe: hook-state components skip parent re-renders under @preact/signals
   const s = game.s;
   const [sel, setSel] = useState<string>('core');
   const gain = stardustGain(s);

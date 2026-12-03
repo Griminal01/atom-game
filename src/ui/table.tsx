@@ -9,6 +9,7 @@ const LEGEND: [Category, string][] = [
 ];
 
 export function TablePanel() {
+  game.version.value;
   const s = game.s;
   const next = nextDiscovery(s)?.sym;
   const found = new Set(s.discovered);

@@ -176,7 +176,7 @@ export class Renderer {
       glow.anchor.set(0.5);
       glow.blendMode = 'add';
       const g = new Graphics();
-      const label = new Text({ text: '', style: { fontFamily: 'Rajdhani, system-ui, sans-serif', fontSize: 11, fill: 0xffffff, fontWeight: '700' } });
+      const label = new Text({ text: '', style: { fontFamily: '"Chakra Petch", system-ui, sans-serif', fontSize: 11, fill: 0xffffff, fontWeight: '700' } });
       label.anchor.set(0.5);
       c.addChild(glow, g, label);
       c.eventMode = 'static';
@@ -613,14 +613,14 @@ export class Renderer {
   }
 
   popup(text: string, color: number, x?: number, y?: number, size = 15, life = 1.1): void {
-    const t = this.textPool.pop() ?? new Text({ text: '', style: { fontFamily: 'Rajdhani, system-ui, sans-serif', fontWeight: '800', fill: 0xffffff, stroke: { color: 0x05060f, width: 4 } } });
+    const t = this.textPool.pop() ?? new Text({ text: '', style: { fontFamily: '"Chakra Petch", system-ui, sans-serif', fontWeight: '800', fill: 0xffffff, stroke: { color: 0x05060f, width: 4 } } });
     t.text = text;
     t.style.fill = color;
     t.style.fontSize = size;
     t.anchor.set(0.5);
     t.visible = true;
     const ip = this.slotPos(0);
-    t.position.set(x ?? ip.x + (Math.random() - 0.5) * 30, y ?? ip.y - 14);
+    t.position.set(x ?? ip.x + (Math.random() - 0.5) * 30, y ?? ip.y + 46); // inside the ring, clear of the HUD pills
     this.popupLayer.addChild(t);
     this.popups.push({ t, life: 0, max: life, vy: -34 });
   }
@@ -659,7 +659,7 @@ export class Renderer {
     head.anchor.set(0.5);
     head.tint = 0xffffff;
     head.blendMode = 'add';
-    const label = new Text({ text: st.label, style: { fontFamily: 'Rajdhani, system-ui, sans-serif', fontSize: 20, fontWeight: '800', fill: 0x05060f } });
+    const label = new Text({ text: st.label, style: { fontFamily: '"Chakra Petch", system-ui, sans-serif', fontSize: 20, fontWeight: '800', fill: 0x05060f } });
     label.anchor.set(0.5);
     root.addChild(glow, head, label);
     root.eventMode = 'static';
@@ -727,6 +727,7 @@ export class Renderer {
         if (!fused && t >= 1.5) {
           fused = true;
           for (const s of parts) s.destroy();
+          parts.length = 0; // destroyed sprites must not be touched again
           this.flashAt(cx, cy, color, 600);
           this.flashAt(cx, cy, 0xffffff, 260);
           this.ring(cx, cy, color, 120, 0.9);
