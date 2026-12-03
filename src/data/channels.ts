@@ -243,7 +243,7 @@ export const CHANNELS: ChannelDef[] = [
  * Stellar-burning reactions get pricier per unlock tier on top of their listed base
  * cost: one lever to stretch or squeeze the climb from neon to iron.
  */
-export const TIER_EXP = 0.5;
+export const TIER_EXP = 0.4;
 const TIER: Record<string, number> = { Ne: 1, Mg: 2, Si: 3, S: 4, Ar: 5, Ca: 6, Ti: 7, Cr: 8 };
 for (const c of CHANNELS) if (c.unlock && TIER[c.unlock]) c.baseCost *= Math.pow(10, TIER_EXP * TIER[c.unlock]);
 

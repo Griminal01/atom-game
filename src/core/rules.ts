@@ -365,7 +365,7 @@ export function researchAvailable(s: GameState, id: string): boolean {
 export const CHANDRA = 1.44;
 /** Iron-group atoms per in-game solar mass of core (a game scale, tuned for pacing). */
 /** Iron-group atoms that make a Chandrasekhar-mass core. Mass grows with each order of magnitude. */
-export const CORE_LIMIT_ATOMS = 1e23;
+export const CORE_LIMIT_ATOMS = 3e18;
 /** >1 makes the last orders of magnitude before the limit weigh more */
 export const CORE_SHAPE = 2;
 /** Share of gross income photodisintegration eats at the limit, and past it. */
