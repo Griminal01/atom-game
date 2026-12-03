@@ -5,9 +5,12 @@ const KEY = 'nucleosynth.save.v1';
 const BACKUP = 'nucleosynth.save.backup';
 
 export function loadGame(): GameState | null {
-  const raw = localStorage.getItem(KEY) ?? localStorage.getItem(BACKUP);
-  if (!raw) return null;
-  return deserialize(raw);
+  for (const k of [KEY, BACKUP]) {
+    const raw = localStorage.getItem(k);
+    const s = raw ? deserialize(raw) : null;
+    if (s) return s;
+  }
+  return null;
 }
 
 export function saveGame(s: GameState): void {

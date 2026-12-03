@@ -79,7 +79,7 @@ function Goal() {
       <button class={`goal ${ready ? 'ready' : ''}`} onClick={() => { game.tab.value = 'cosmos'; game.bump(); }}>
         <div class="tile" style={{ borderStyle: 'solid', color: '#ffe8a3' }}>✦</div>
         <div class="body" style={{ textAlign: 'left' }}>
-          <div class="t"><span>{ready ? 'Stellar Collapse ready' : 'All slice elements found'}</span></div>
+          <div class="t"><span>{ready ? 'Stellar Collapse ready' : 'Every element in reach found'}</span></div>
           <div class="h">{ready ? 'Trade this star for Stardust and unlock Cosmic Rays' : 'Keep building energy for a bigger Collapse'}</div>
         </div>
       </button>

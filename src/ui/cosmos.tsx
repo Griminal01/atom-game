@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { fmtEnergy, fmtNum } from '../core/format';
-import { canCollapse, COLLAPSE_BASE, stardustGain } from '../core/rules';
+import { canCollapse, COLLAPSE_BASE, COLLAPSE_REQUIRES, stardustGain } from '../core/rules';
+import { ELEMENT_BY_SYM } from '../data/elements';
 import { PERKS, PERK_BY_ID } from '../data/perks';
 import { game } from '../game';
 import { IconDust } from './icons';
@@ -17,6 +18,7 @@ export function CosmosPanel() {
   const maxed = lvl >= p.max;
   const cost = p.cost(lvl);
   // after the first collapse the constellation is what you came here for, unless another collapse is ready
+  const hasReq = s.discovered.includes(COLLAPSE_REQUIRES);
   const starsFirst = !ready && s.collapses > 0;
   const collapseCard = (
     <div class="collapse-card">
@@ -26,11 +28,11 @@ export function CosmosPanel() {
         You keep discoveries, Quarks and scientists, and gain <b>Stardust</b> for permanent perks.
       </p>
       <div class="kv">
-        <span>Requires</span><span style={{ color: s.discovered.includes('O') ? 'var(--mint)' : 'var(--amber)' }}>Oxygen discovered {s.discovered.includes('O') ? '✓' : '✗'}</span>
+        <span>Requires</span><span style={{ color: hasReq ? 'var(--mint)' : 'var(--amber)' }}>{ELEMENT_BY_SYM[COLLAPSE_REQUIRES].name} discovered {hasReq ? '✓' : '✗'}</span>
         <span>Energy this run</span><span>{fmtEnergy(s.runEnergy)}</span>
         <span>Stardust if you collapse now</span><span style={{ color: '#ffe8a3' }}>+{fmtNum(gain)}</span>
       </div>
-      {!ready && s.discovered.includes('O') && <p style={{ margin: '0 0 8px' }}>Needs at least {fmtEnergy(COLLAPSE_BASE)} made this run.</p>}
+      {!ready && hasReq && <p style={{ margin: '0 0 8px' }}>Needs at least {fmtEnergy(COLLAPSE_BASE)} made this run.</p>}
       <button class={`buy wide ${ready ? 'ok gold' : ''}`} onClick={() => ready && game.showModal({ k: 'collapse' })}>
         <span class="x">{ready ? 'Collapse the star' : 'Not ready'}</span>
         {ready && <span class="c num">+{fmtNum(gain)} ✦</span>}

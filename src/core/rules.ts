@@ -247,8 +247,11 @@ export function stardustGain(s: GameState, m = computeMods(s)): number {
   return Math.floor(Math.pow(s.runEnergy / COLLAPSE_BASE, 0.3) * 3 * m.stardust);
 }
 
+/** Element that must be discovered before the first prestige layer opens. */
+export const COLLAPSE_REQUIRES = 'O';
+
 export function canCollapse(s: GameState): boolean {
-  return s.discovered.includes('O') && stardustGain(s) >= 1;
+  return s.discovered.includes(COLLAPSE_REQUIRES) && stardustGain(s) >= 1;
 }
 
 export const ALL_CHANNEL_IDS = CHANNELS.map((c) => c.id);

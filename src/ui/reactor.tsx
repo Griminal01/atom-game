@@ -3,7 +3,7 @@ import {
   barrierOf, beamCurrent, channelCost, colliderStats, computeMods, discoveryMult, maxAffordable,
   MILESTONE_EVERY, nextMilestone,
 } from '../core/rules';
-import { CHANNELS, type ChannelDef } from '../data/channels';
+import { CHANNELS, ERAS, type ChannelDef } from '../data/channels';
 import { ISOTOPES, ISO_LIST, type Iso } from '../data/isotopes';
 import { game } from '../game';
 import { nucleusDataUrl } from '../render/textures';
@@ -14,6 +14,11 @@ export function ReactorPanel() {
   const s = game.s;
   const mode = s.settings.buyMode;
   const stocks = ISO_LIST.filter((k) => k !== 'p' && s.stocks[k] >= 1);
+  // show every unlocked reaction, plus the next locked one as a goal; fold the rest away
+  const locked = CHANNELS.filter((c) => game.channelLocked(c.id));
+  const teaser = locked.find((c) => c.id !== 'spall');
+  const shown = new Set(CHANNELS.filter((c) => !game.channelLocked(c.id) || c === teaser || c.id === 'spall').map((c) => c.id));
+  const hidden = CHANNELS.length - shown.size;
   // first-session nudge: point at the cheapest affordable upgrade until the player gets the idea
   const m = computeMods(s);
   const bought = Object.values(s.channels).reduce((a, b) => a + b, 0);
@@ -43,7 +48,17 @@ export function ReactorPanel() {
           {stocks.map((k) => <IsoChip key={k} iso={k} n={s.stocks[k]} />)}
         </div>
       )}
-      {CHANNELS.map((c) => <ChannelCard key={c.id} def={c} nudge={c.id === nudgeId} />)}
+      {ERAS.map((era) => {
+        const list = CHANNELS.filter((c) => c.era === era.id && shown.has(c.id));
+        if (!list.length) return null;
+        return (
+          <section key={era.id}>
+            {era.id !== 'beam' && <div class="era-h"><b>{era.name}</b><span>{era.blurb}</span></div>}
+            {list.map((c) => <ChannelCard key={c.id} def={c} nudge={c.id === nudgeId} />)}
+          </section>
+        );
+      })}
+      {hidden > 0 && <div class="more-locked">+{hidden} more reaction{hidden > 1 ? 's' : ''} to discover</div>}
     </>
   );
 }
@@ -132,7 +147,7 @@ function ChannelCard({ def, nudge }: { def: ChannelDef; nudge?: boolean }) {
         {def.id === 'source' ? (
           <div class="stat"><span>Beam {fmtCurrent(beamCurrent(s, m))}</span><span class="m">feed ×{fmtNum(beamCurrent(s, m), true)}</span></div>
         ) : lvl === 0 ? (
-          <div class="stat"><span class="m">Q = {fmtMeV(def.q)} per reaction</span><span class="m">barrier {barrier.toFixed(2)} MeV</span></div>
+          <div class="stat"><span class="m">Q {def.q >= 0 ? '+' : '−'}{fmtMeV(Math.abs(def.q))} each</span><span class="m">beam ≥ {barrier.toFixed(2)} MeV</span></div>
         ) : (
           <div class="stat">
             <span>{ePerS >= 0 ? '+' : '−'}{fmtEnergy(Math.abs(ePerS))}/s</span>

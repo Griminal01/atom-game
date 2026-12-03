@@ -18,7 +18,16 @@ export function deserialize(str: string): GameState | null {
 }
 
 /** Fill any fields missing from older saves with fresh defaults. */
+/**
+ * Structural migrations, keyed by the version they upgrade FROM. Add a step
+ * here (and bump SAVE_VERSION) whenever a field changes meaning or shape.
+ */
+const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => void> = {
+  // 1: (raw) => { ... } — first entry lands with Phase 2
+};
+
 export function migrate(raw: Partial<GameState>): GameState {
+  for (let v = raw.v ?? 1; v < SAVE_VERSION; v++) MIGRATIONS[v]?.(raw as Record<string, unknown>);
   const fresh = newGame();
   const s = { ...fresh, ...raw } as GameState;
   s.stocks = { ...fresh.stocks, ...raw.stocks };
@@ -26,6 +35,9 @@ export function migrate(raw: Partial<GameState>): GameState {
   s.settings = { ...fresh.settings, ...raw.settings };
   s.stats = { ...fresh.stats, ...raw.stats };
   s.made = { ...raw.made };
+  // rings can grow between versions: pad with empty slots, never drop built ones
+  s.slots = [...(raw.slots ?? fresh.slots)];
+  while (s.slots.length < fresh.slots.length) s.slots.push(null);
   s.v = SAVE_VERSION;
   return s;
 }
