@@ -23,6 +23,7 @@ import { ISOTOPES, type Iso } from './data/isotopes';
 import { haptic, setHaptics } from './platform/haptics';
 import { loadGame, saveGame, wipeGame } from './platform/storage';
 import { Renderer } from './render/scene';
+import { tabOpen, TUT_STEPS, type TutTab } from './core/tutorial';
 
 export type Tab = 'reactor' | 'collider' | 'lab' | 'table' | 'cosmos';
 
@@ -38,6 +39,16 @@ export type Modal =
 export interface Toast { id: number; text: string; sub?: string; color?: string; action?: { label: string; fn: () => void } }
 
 const SIM_DT = 0.1;
+
+const TAB_ORDER: TutTab[] = ['reactor', 'collider', 'lab', 'table', 'cosmos'];
+const TAB_LABEL: Record<TutTab, string> = { reactor: 'Reactor', collider: 'Collider', lab: 'Lab', table: 'Periodic Table', cosmos: 'Cosmos' };
+const TAB_BLURB: Record<TutTab, string> = {
+  reactor: '',
+  collider: 'Build and upgrade the ring itself.',
+  lab: 'Spend Data on research.',
+  table: 'Track every element you discover.',
+  cosmos: 'Where stars end, and begin again.',
+};
 const AUTOSAVE_MS = 30_000;
 
 class Game {
@@ -53,6 +64,10 @@ class Game {
   toasts = signal<Toast[]>([]);
   hoyle = signal<null | { start: number }>(null);
   lastHoyleGrade = signal<string>('');
+  /** tabs opened by the guided start that haven't been visited yet */
+  newTabs = signal<Set<Tab>>(new Set());
+  private lastTut = 0;
+  private openTabs = new Set<Tab>();
 
   /** smoothed rates for display */
   rate = { energy: 0, data: 0, reactions: {} as Partial<Record<ChannelId, number>>, util: {} as Partial<Record<ChannelId, number>> };
@@ -74,6 +89,8 @@ class Game {
     synth.music = this.s.settings.music;
     setHaptics(this.s.settings.haptics);
 
+    this.lastTut = this.s.tut;
+    for (const t of TAB_ORDER) if (tabOpen(this.s, t)) this.openTabs.add(t);
     await this.renderer.init(host, this.s.settings.quality);
     const r = this.renderer;
     r.onCoreTap = () => this.tapCore();
@@ -124,6 +141,7 @@ class Game {
     }
     this.s.lastSeen = Date.now();
     if (steps > 0) {
+      this.checkGuide();
       this.pushView();
       this.bump();
     }
@@ -213,6 +231,42 @@ class Game {
     }
   }
 
+  /** React to the guided start moving on: celebrate, and announce newly opened tabs. */
+  private checkGuide(): void {
+    const s = this.s;
+    if (s.tut !== this.lastTut) {
+      const done = TUT_STEPS.slice(this.lastTut, s.tut);
+      this.lastTut = s.tut;
+      if (done.some((d) => d.id === 'source')) {
+        synth.milestone();
+        haptic.milestone();
+        this.renderer.burstFx(0x5ce1ff);
+        this.toast('Beam on!', 'The Ion Source now fires bunches for you, even while you’re away. Tapping still helps.', '#5ce1ff');
+      } else if (done.length) {
+        synth.buy();
+      }
+    }
+    for (const t of TAB_ORDER) {
+      if (this.openTabs.has(t) || !tabOpen(s, t)) continue;
+      this.openTabs.add(t);
+      if (t === 'reactor') { this.tab.value = 'reactor'; continue; }
+      this.newTabs.value = new Set([...this.newTabs.value, t]);
+      this.toast(`${TAB_LABEL[t]} unlocked`, TAB_BLURB[t], '#b28dff');
+    }
+  }
+
+  /** Switch tab from the bottom bar or a prompt. */
+  openTab(t: Tab): void {
+    this.tab.value = t;
+    if (this.newTabs.value.has(t)) {
+      const n = new Set(this.newTabs.value);
+      n.delete(t);
+      this.newTabs.value = n;
+    }
+    this.pushView();
+    this.bump();
+  }
+
   pushView(): void {
     const s = this.s;
     const m = computeMods(s);
@@ -230,6 +284,7 @@ class Game {
       stocks: s.stocks,
       combo: s.combo,
       quality: s.settings.quality,
+      beamOn: s.channels.source > 0,
     });
     synth.setBeam(c.beam);
   }
@@ -246,7 +301,8 @@ class Game {
     synth.tap(onBeat, this.s.combo);
     if (onBeat) haptic.beat(); else haptic.tap();
     const label = onBeat ? (this.s.combo >= 10 ? `RESONANCE ×${this.s.combo}` : `ON BEAT ×${this.s.combo}`) : 'off beat';
-    this.renderer.popup(label, onBeat ? 0x7cf2c8 : 0x8899cc, this.renderer.cx, this.renderer.cy - this.renderer.R * 0.42, onBeat ? 17 : 13, 0.8);
+    // the beat only matters once the beam runs on its own; keep the first taps simple
+    if (this.s.channels.source > 0) this.renderer.popup(label, onBeat ? 0x7cf2c8 : 0x8899cc, this.renderer.cx, this.renderer.cy - this.renderer.R * 0.42, onBeat ? 17 : 13, 0.8);
     if (res.energy > 0) this.renderer.popup('+' + fmtEnergy(res.energy), 0xffe066, this.renderer.cx + (Math.random() - 0.5) * 40, this.renderer.cy + this.renderer.R * 0.1, 14, 0.9);
     this.bump();
   }

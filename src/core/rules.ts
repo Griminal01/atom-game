@@ -181,19 +181,21 @@ export function nextMilestone(level: number): number {
 }
 
 /** Ion Source beam current in mA: multiplies every proton-fed channel. */
-export function beamCurrent(s: GameState, m: Mods): number {
+/** Beam current from the Ion Source. Before it's built, only hand-fired bunches carry protons. */
+export function beamCurrent(s: GameState, m: Mods, manual = false): number {
   const l = s.channels.source;
+  if (l <= 0) return manual ? m.channel.source : 0;
   return Math.pow(2, (l - 1) / 12) * m.channel.source;
 }
 
 /** Max reactions per second for a channel, before input limits. */
-export function channelCapacity(s: GameState, id: ChannelId, m: Mods, c: ColliderStats): number {
+export function channelCapacity(s: GameState, id: ChannelId, m: Mods, c: ColliderStats, manual = false): number {
   const lvl = s.channels[id];
   if (lvl <= 0 || !channelUnlocked(s, id, m)) return 0;
   const def = CHANNEL_BY_ID[id];
   if (id === 'source') return beamCurrent(s, m);
   let rate = def.baseRate * lvl * milestoneMult(lvl) * m.allRate * m.channel[id];
-  if (def.pfed) rate *= beamCurrent(s, m);
+  if (def.pfed) rate *= beamCurrent(s, m, manual);
   {
     rate *= c.lumi * c.eff * crossSection(c.beam, barrierOf(id, m));
     rate *= 1 + s.combo * 0.02; // resonance
@@ -210,6 +212,11 @@ export function channelCost(s: GameState, id: ChannelId, m: Mods, count = 1): nu
   const l = s.channels[id];
   // geometric series
   const g = def.growth;
+  if (id === 'source' && l === 0) {
+    // building the source is the first big goal of a new game; later levels follow the curve
+    const build = SOURCE_BUILD_COST * m.costDiscount;
+    return count === 1 ? build : build + channelCost({ ...s, channels: { ...s.channels, source: 1 } }, id, m, count - 1);
+  }
   const first = def.baseCost * Math.pow(g, l) * m.costDiscount;
   return count === 1 ? first : (first * (Math.pow(g, count) - 1)) / (g - 1);
 }
@@ -217,10 +224,18 @@ export function channelCost(s: GameState, id: ChannelId, m: Mods, count = 1): nu
 export function maxAffordable(s: GameState, id: ChannelId, m: Mods): number {
   const def = CHANNEL_BY_ID[id];
   const g = def.growth;
+  if (id === 'source' && s.channels.source === 0) {
+    const build = SOURCE_BUILD_COST * m.costDiscount;
+    if (s.energy < build) return 0;
+    return 1 + maxAffordable({ ...s, energy: s.energy - build, channels: { ...s.channels, source: 1 } }, id, m);
+  }
   const first = def.baseCost * Math.pow(g, s.channels[id]) * m.costDiscount;
   if (s.energy < first) return 0;
   return Math.floor(Math.log(1 + (s.energy * (g - 1)) / first) / Math.log(g));
 }
+
+/** One-off price of building the Ion Source in a brand-new game (eV). */
+export const SOURCE_BUILD_COST = 5e8;
 
 // ---------- collider costs ----------
 

@@ -110,6 +110,7 @@ describe('collider', () => {
 describe('sim', () => {
   it('earns energy from pp fusion at the real Q-value', () => {
     const s = newGame(0);
+    s.channels.source = 1;
     const r = tick(s, 1);
     // 1 MeV beam over the 0.6 MeV pp barrier: cross-section ×√(1/0.6)
     const xs = Math.sqrt(1 / CHANNEL_BY_ID.pp.barrier);

@@ -12,16 +12,18 @@ import { Modals } from './modals';
 import { ReactorPanel } from './reactor';
 import { TablePanel } from './table';
 import { HoyleGame } from './hoyle';
+import { pillsOpen, tabOpen, tutStep, TUT_DONE } from '../core/tutorial';
 
 export function App() {
   game.version.value; // re-render on every sim step
   const hud = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
+  const sheetOn = tabOpen(game.s, 'reactor');
 
   useEffect(() => {
     const measure = () => {
       const top = hud.current?.getBoundingClientRect().bottom ?? 120;
-      const sheetTop = sheet.current?.getBoundingClientRect().top ?? window.innerHeight * 0.55;
+      const sheetTop = sheet.current?.getBoundingClientRect().top ?? window.innerHeight - 24;
       document.documentElement.style.setProperty('--hud-bottom', `${Math.round(top)}px`);
       game.renderer.setLayout(top + 4, window.innerHeight - sheetTop + 4);
     };
@@ -30,18 +32,21 @@ export function App() {
     if (sheet.current) ro.observe(sheet.current);
     window.addEventListener('resize', measure);
     measure();
-    return () => { ro.disconnect(); window.removeEventListener('resize', measure); };
-  }, []);
+    // the sheet slides up when it first appears; follow it
+    const t = setTimeout(measure, 450);
+    return () => { ro.disconnect(); clearTimeout(t); window.removeEventListener('resize', measure); };
+  }, [sheetOn]);
 
   return (
     <>
       <div class="hud" ref={hud}>
         <Hud />
-        <Goal />
-        <Pills />
+        {game.s.tut < TUT_DONE ? <Guide /> : <Goal />}
+        {pillsOpen(game.s) && <Pills />}
       </div>
       <Toasts />
-      <Sheet sheetRef={sheet} />
+      {game.s.tut === 0 && <TapHint />}
+      {sheetOn && <Sheet sheetRef={sheet} />}
       {game.hoyle.value && <HoyleGame />}
       <Modals />
     </>
@@ -99,6 +104,35 @@ function Goal() {
         <div class="bar"><i style={{ width: `${p * 100}%` }} /></div>
       </div>
     </button>
+  );
+}
+
+/** The guided-start prompt that replaces the discovery goal for the first few minutes. */
+function Guide() {
+  const s = game.s;
+  const st = tutStep(s);
+  if (!st) return null;
+  const p = Math.max(0, Math.min(1, st.progress(s)));
+  return (
+    <button class="goal guide" onClick={() => { if (st.tab && tabOpen(s, st.tab)) game.openTab(st.tab); }}>
+      <div class="tile num">{s.tut + 1}</div>
+      <div class="body" style={{ textAlign: 'left' }}>
+        <div class="t"><span>{st.title}</span><span class="num step">{s.tut + 1}/{TUT_DONE}</span></div>
+        <div class="h">{st.text}</div>
+        {p > 0 && <div class="bar"><i style={{ width: `${p * 100}%` }} /></div>}
+      </div>
+    </button>
+  );
+}
+
+function TapHint() {
+  const r = game.renderer;
+  const d = Math.round(r.R * 0.8);
+  return (
+    <div class="tap-hint" style={{ left: `${r.cx}px`, top: `${r.cy}px`, width: `${d}px`, height: `${d}px` }}>
+      <i /><i class="b" />
+      <span>TAP</span>
+    </div>
   );
 }
 
@@ -180,6 +214,8 @@ function Sheet({ sheetRef }: { sheetRef: preact.RefObject<HTMLDivElement | null>
   }
   const labDot = RESEARCH.some((r) => researchAvailable(s, r.id) && s.data >= r.cost);
   const cosmosDot = canCollapse(s);
+  const fresh = game.newTabs.value;
+  const tabs = TABS.filter((t) => tabOpen(s, t.id));
   return (
     <div class={`sheet ${game.sheetBig.value ? 'big' : ''}`} ref={sheetRef}>
       <Grip />
@@ -190,15 +226,15 @@ function Sheet({ sheetRef }: { sheetRef: preact.RefObject<HTMLDivElement | null>
         {tab === 'table' && <TablePanel />}
         {tab === 'cosmos' && <CosmosPanel />}
       </div>
-      <nav class="tabs">
-        {TABS.map(({ id, label, Icon }) => (
-          <button key={id} class={`tab ${tab === id ? 'on' : ''}`} onClick={() => { game.tab.value = id; game.pushView(); game.bump(); }}>
+      {tabs.length > 1 && <nav class="tabs">
+        {tabs.map(({ id, label, Icon }) => (
+          <button key={id} class={`tab ${tab === id ? 'on' : ''} ${fresh.has(id) ? 'fresh' : ''}`} onClick={() => game.openTab(id)}>
             <Icon />
             {label}
-            {((id === 'lab' && labDot) || (id === 'cosmos' && cosmosDot)) && tab !== id && <span class="dot" />}
+            {(fresh.has(id) || (id === 'lab' && labDot) || (id === 'cosmos' && cosmosDot)) && tab !== id && <span class="dot" />}
           </button>
         ))}
-      </nav>
+      </nav>}
     </div>
   );
 }

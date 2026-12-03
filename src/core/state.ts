@@ -68,6 +68,8 @@ export interface GameState {
   settings: Settings;
   stats: { taps: number; hoylePerfect: number; exotics: number; quenches: number; reactions: number };
   seenIntro: boolean;
+  /** guided-start step reached (see core/tutorial.ts); TUT_DONE once finished */
+  tut: number;
 }
 
 export const SAVE_VERSION = 1;
@@ -77,7 +79,7 @@ export function freshStocks(): Record<Iso, number> {
 }
 
 export function freshChannels(): Record<ChannelId, number> {
-  return { source: 1, pp: 1, pd: 0, he3: 0, alpha3: 0, cno: 0, calpha: 0, spall: 0 };
+  return { source: 0, pp: 1, pd: 0, he3: 0, alpha3: 0, cno: 0, calpha: 0, spall: 0 };
 }
 
 export function freshSlots(): (Slot | null)[] {
@@ -122,6 +124,7 @@ export function newGame(now = Date.now()): GameState {
     settings: { sound: true, music: true, haptics: true, quality: 'high', buyMode: 1, autoBuy: true, autoUpgrade: true, autoResearch: true },
     stats: { taps: 0, hoylePerfect: 0, exotics: 0, quenches: 0, reactions: 0 },
     seenIntro: false,
+    tut: 0,
   };
 }
 

@@ -9,6 +9,7 @@ import type { Mods } from './mods';
 import { channelCost, channelUnlocked, colliderStats, computeMods, researchFrontier, upgradeCost } from './rules';
 import { tick, type TickOpts, type TickResult } from './sim';
 import type { GameState } from './state';
+import { advanceTutorial } from './tutorial';
 
 /** Seconds between automation passes. */
 export const AUTO_EVERY = 1;
@@ -28,6 +29,7 @@ export function step(s: GameState, dt: number, opts: TickOpts = {}): TickResult 
     hoyle = true;
   }
   const res: TickResult & { auto?: AutoReport } = tick(s, dt, opts);
+  advanceTutorial(s);
   if (s.time >= s.autoAt) {
     s.autoAt = s.time + AUTO_EVERY;
     const rep = automate(s, computeMods(s));

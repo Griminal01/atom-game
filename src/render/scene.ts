@@ -23,6 +23,8 @@ export interface RenderView {
   stocks: Record<Iso, number>;
   combo: number;
   quality: Quality;
+  /** false before the Ion Source exists: only hand-fired bunches circulate */
+  beamOn: boolean;
 }
 
 interface Particle {
@@ -90,6 +92,8 @@ export class Renderer {
 
   private bunches: Sprite[][] = [[], []];
   private bunchAngle = 0;
+  /** start times (s) of hand-fired bunches */
+  private shots: number[] = [];
   private coreGlow = new Sprite();
   private coreSwirlA = new Sprite();
   private coreSwirlB = new Sprite();
@@ -276,12 +280,21 @@ export class Renderer {
     const perBeam = Math.max(2, Math.min(this.quality === 'low' ? 5 : 10, 2 + Math.floor(Math.log2(lumi) * 1.2)));
     const trail = this.quality === 'low' ? 3 : 8;
     const R = this.R;
+    // hand-fired bunches: injected at the bottom, they meet at the interaction point and fade
+    const SHOT = 0.45;
+    this.shots = this.shots.filter((t0) => now - t0 < SHOT * 1.6).slice(-10);
+    const beamOn = v?.beamOn ?? true;
     for (let b = 0; b < 2; b++) {
       const dir = b === 0 ? 1 : -1;
       const sprites = this.bunches[b];
       let k = 0;
-      for (let i = 0; i < perBeam; i++) {
-        const base = -Math.PI / 2 + dir * this.bunchAngle + (i / perBeam) * Math.PI * 2;
+      const list = beamOn
+        ? Array.from({ length: perBeam }, (_, i) => ({ base: -Math.PI / 2 + dir * this.bunchAngle + (i / perBeam) * Math.PI * 2, a: 1 }))
+        : this.shots.map((t0) => {
+            const f = (now - t0) / SHOT;
+            return { base: Math.PI / 2 + dir * Math.min(f, 1) * Math.PI, a: f < 1 ? 1 : Math.max(0, 1 - (f - 1) / 0.6) };
+          });
+      for (const { base, a: fade } of list) {
         for (let j = 0; j < trail; j++) {
           const s = sprites[k++];
           const a = base - dir * j * 0.032;
@@ -289,7 +302,7 @@ export class Renderer {
           s.visible = true;
           s.position.set(this.cx + Math.cos(a) * rr, this.cy + Math.sin(a) * rr);
           const f = 1 - j / trail;
-          s.alpha = f * (j === 0 ? 1 : 0.6);
+          s.alpha = f * (j === 0 ? 1 : 0.6) * fade;
           s.scale.set((j === 0 ? 0.55 : 0.4 * f + 0.1) * (R / 140));
         }
       }
@@ -610,6 +623,7 @@ export class Renderer {
 
   /** Big hit for a tapped bunch. */
   tapFx(onBeat: boolean, combo: number): void {
+    if (this.view && !this.view.beamOn) this.shots.push(performance.now() / 1000);
     const col = onBeat ? (combo >= 10 ? 0xffd43b : 0x7cf2c8) : 0x8899cc;
     this.flash(this.cx, this.cy, col, this.R * (onBeat ? 1.4 : 0.9), 0.3);
     if (onBeat) this.ring(this.cx, this.cy, col, this.R * 0.5, 0.45);

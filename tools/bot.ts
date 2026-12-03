@@ -3,7 +3,7 @@
  * records when each element is discovered. Used by `npm run balance` and the
  * pacing test.
  */
-import { buyAllResearch, buyChannel, buyPerk, buyRefinement, publishPaper, catchExotic, collapse, levelScientist, placeComponent, recruitScientist, resolveHoyle, upgradeComponent } from '../src/core/actions';
+import { buyAllResearch, buyChannel, tapBunch, buyPerk, buyRefinement, publishPaper, catchExotic, collapse, levelScientist, placeComponent, recruitScientist, resolveHoyle, upgradeComponent } from '../src/core/actions';
 import {
   ALL_CHANNEL_IDS, barrierOf, canCollapse, colliderStats, channelCost, channelUnlocked, computeMods, nextDiscovery, placeCost,
   paperCost, refineCost, refineUnlocked, researchFrontier, stardustGain, upgradeCost,
@@ -134,6 +134,8 @@ export function simulate(opts: { active?: boolean; lock?: boolean; hours?: numbe
   const snapshots: Record<number, GameState> = {};
   for (let t = 0; t < T; t += 1) {
     if (opts.snapshotAt?.includes(t)) snapshots[t] = structuredClone(s);
+    // a new game is hand-fired until the Ion Source is built: tap about 4 times a second
+    if (s.channels.source === 0) { for (let k = 0; k < 4; k++) tapBunch(s, false); if (t % 2 === 0) decide(s, rate); }
     if (t >= nextDecide) { decide(s, rate); nextDecide = t + 5; }
     const r = step(s, 1);
     rate = rate * 0.9 + r.energy * 0.1;

@@ -179,18 +179,20 @@ const INTRO: { art: string; title: string; text: string }[] = [
 
 function Intro({ page }: { page: number }) {
   const p = INTRO[page];
-  const last = page === INTRO.length - 1;
+  // first launch: one welcome card, then the guided start teaches by doing
+  const first = !game.s.seenIntro;
+  const last = first || page === INTRO.length - 1;
   return (
     <>
       <div class="intro-art">{p.art}</div>
       <h2>{p.title}</h2>
       <div class="lead" style={{ fontSize: '14px' }}>{p.text}</div>
-      <div class="dots">{INTRO.map((_, i) => <i key={i} class={i === page ? 'on' : ''} />)}</div>
+      {!first && <div class="dots">{INTRO.map((_, i) => <i key={i} class={i === page ? 'on' : ''} />)}</div>}
       <button class="buy ok wide" onClick={() => {
         if (last) game.closeModal();
         else game.modal.value = { k: 'intro', page: page + 1 };
       }}>
-        <span class="x">{last ? 'Start fusing' : 'Next'}</span>
+        <span class="x">{first ? 'Begin' : last ? 'Start fusing' : 'Next'}</span>
       </button>
     </>
   );

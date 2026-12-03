@@ -144,6 +144,7 @@ export function collapse(s: GameState): number {
   s.runEnergy = 0;
   s.stocks = freshStocks();
   s.channels = freshChannels();
+  s.channels.source = 1; // the source survives the collapse: the hand-fired start is a one-time lesson
   s.slots = freshSlots();
   s.research = [];
   s.refine = {};

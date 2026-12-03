@@ -3,6 +3,7 @@ import { computeMods } from './rules';
 import { step } from './auto';
 import { emptyResult, type TickResult } from './sim';
 import { newGame, SAVE_VERSION, type GameState } from './state';
+import { TUT_DONE } from './tutorial';
 
 export function serialize(s: GameState): string {
   return LZString.compressToBase64(JSON.stringify(s));
@@ -31,6 +32,7 @@ export function migrate(raw: Partial<GameState>): GameState {
   for (let v = raw.v ?? 1; v < SAVE_VERSION; v++) MIGRATIONS[v]?.(raw as Record<string, unknown>);
   const fresh = newGame();
   const s = { ...fresh, ...raw } as GameState;
+  if (raw.tut === undefined) s.tut = TUT_DONE; // saves from before the guided start skip it
   s.stocks = { ...fresh.stocks, ...raw.stocks };
   s.channels = { ...fresh.channels, ...raw.channels };
   s.settings = { ...fresh.settings, ...raw.settings };

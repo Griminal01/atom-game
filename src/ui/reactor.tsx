@@ -1,6 +1,6 @@
 import { fmtEnergy, fmtMeV, fmtNum } from '../core/format';
 import {
-  barrierOf, beamCurrent, channelCost, colliderStats, computeMods, discoveryMult, maxAffordable,
+  barrierOf, beamCurrent, channelCapacity, channelCost, colliderStats, computeMods, discoveryMult, maxAffordable,
   MILESTONE_EVERY, nextMilestone,
 } from '../core/rules';
 import { CHANNELS, ERAS, type ChannelDef } from '../data/channels';
@@ -9,6 +9,7 @@ import { game } from '../game';
 import { nucleusDataUrl } from '../render/textures';
 import { IconBolt } from './icons';
 import { AutoChip } from './lab';
+import { tutReactions, tutStep } from '../core/tutorial';
 
 export function ReactorPanel() {
   game.version.value;
@@ -19,11 +20,17 @@ export function ReactorPanel() {
   const locked = CHANNELS.filter((c) => game.channelLocked(c.id));
   const teaser = locked.find((c) => c.id !== 'spall');
   const shown = new Set(CHANNELS.filter((c) => !game.channelLocked(c.id) || c === teaser || c.id === 'spall').map((c) => c.id));
-  const hidden = CHANNELS.length - shown.size;
+  // the guided start shows one new thing at a time
+  const guided = tutReactions(s);
+  if (guided) for (const id of [...shown]) if (!guided.includes(id)) shown.delete(id);
+  const hidden = guided ? 0 : CHANNELS.length - shown.size;
   // first-session nudge: point at the cheapest affordable upgrade until the player gets the idea
   const m = computeMods(s);
   const bought = Object.values(s.channels).reduce((a, b) => a + b, 0);
-  const nudgeId = s.collapses === 0 && bought < 8
+  const step = tutStep(s)?.id;
+  const nudgeId = step === 'pp' || step === 'source' || step === 'pd'
+    ? (channelCost(s, step, m, 1) <= s.energy ? step : undefined)
+    : s.collapses === 0 && bought < 8
     ? CHANNELS.filter((c) => !game.channelLocked(c.id))
         .map((c) => ({ id: c.id, cost: channelCost(s, c.id, m, 1) }))
         .filter((x) => x.cost <= s.energy)
@@ -34,17 +41,17 @@ export function ReactorPanel() {
       <div class="sec-h">
         <div>
           <h2>Reactions</h2>
-          <div class="sub">Each step feeds the next. Hydrogen is unlimited.</div>
+          <div class="sub">{s.channels.source ? 'Each step feeds the next. Hydrogen is unlimited.' : 'Tap the chamber to fire bunches. Levels fuse more per bunch.'}</div>
         </div>
         <div class="row" style={{ gap: '6px' }}>
         {m.autoBuy && <AutoChip k="autoBuy" label="Auto" />}
-        <div class="seg">
+        {!guided && <div class="seg">
           {([1, 10, 0] as const).map((v) => (
             <button key={v} class={mode === v ? 'on' : ''} onClick={() => game.setSetting('buyMode', v)}>
               {v === 0 ? 'MAX' : `×${v}`}
             </button>
           ))}
-        </div>
+        </div>}
         </div>
       </div>
       {stocks.length > 0 && (
@@ -134,6 +141,9 @@ function ChannelCard({ def, nudge }: { def: ChannelDef; nudge?: boolean }) {
   const rx = game.rate.reactions[def.id] ?? 0;
   const ePerS = rx * def.q * 1e6 * m.energy * discoveryMult(s);
   const util = game.rate.util[def.id];
+  // before the Ion Source, show what one hand-fired bunch is worth (matches tapBunch: 0.6 s of production)
+  const perTap = s.channels.source === 0 && def.id !== 'source'
+    ? channelCapacity(s, def.id, m, c, true) * 0.6 * m.tap * def.q * 1e6 * m.energy * discoveryMult(s) : 0;
   const starvedOf = Object.keys(def.inputs).map((k) => ISOTOPES[k as Iso].label).join(' + ');
   const starved = lvl > 0 && !blocked && util !== undefined && util < 0.9 && starvedOf;
   const ms = nextMilestone(lvl);
@@ -148,8 +158,12 @@ function ChannelCard({ def, nudge }: { def: ChannelDef; nudge?: boolean }) {
       <div class="mid">
         <div class="name">{def.name}</div>
         <div class="eq">{def.eq}</div>
-        {def.id === 'source' ? (
+        {def.id === 'source' && lvl === 0 ? (
+          <div class="stat"><span class="m">Fires bunches automatically: idle income</span></div>
+        ) : def.id === 'source' ? (
           <div class="stat"><span>Beam {fmtCurrent(beamCurrent(s, m))}</span><span class="m">feed ×{fmtNum(beamCurrent(s, m), true)}</span></div>
+        ) : s.channels.source === 0 && lvl > 0 ? (
+          <div class="stat"><span>≈ +{fmtEnergy(perTap)} per tap</span><span class="m">no beam yet</span></div>
         ) : lvl === 0 ? (
           <div class="stat"><span class="m">Q {def.q >= 0 ? '+' : '−'}{fmtMeV(Math.abs(def.q))} each</span><span class="m">beam ≥ {barrier.toFixed(2)} MeV</span></div>
         ) : (

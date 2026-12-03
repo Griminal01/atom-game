@@ -34,11 +34,11 @@ export function emptyResult(): TickResult {
  * Run every reaction channel for dt seconds. Channels run in chain order, each
  * limited by the stock of its inputs, so starving a step starves the ones after it.
  */
-export function produce(s: GameState, dt: number, m: Mods, c: ColliderStats, out: TickResult, mult = 1): void {
+export function produce(s: GameState, dt: number, m: Mods, c: ColliderStats, out: TickResult, mult = 1, manual = false): void {
   const eMult = 1e6 * m.energy * discoveryMult(s);
   for (const def of CHANNELS) {
     if (def.id === 'source') continue;
-    const cap = channelCapacity(s, def.id, m, c) * dt * mult;
+    const cap = channelCapacity(s, def.id, m, c, manual) * dt * mult;
     if (cap <= 0) continue;
     let n = cap;
     for (const k in def.inputs) {
@@ -158,6 +158,6 @@ export function burst(s: GameState, seconds: number, mult = 1): TickResult {
   const out = emptyResult();
   const m = computeMods(s);
   const c = colliderStats(s, m);
-  produce(s, seconds, m, c, out, mult);
+  produce(s, seconds, m, c, out, mult, true); // a burst is a hand-fired bunch: it works without the source
   return out;
 }
