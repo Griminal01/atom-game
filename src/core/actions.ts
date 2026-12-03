@@ -60,9 +60,14 @@ export function ventSlot(s: GameState, slot: number): boolean {
   return true;
 }
 
+/** Grant Freeze experiment: research is closed. Cheap check, called in tight loops. */
+export function researchFrozen(s: GameState): boolean {
+  return s.lab?.kind === 'exp' && s.lab.id === 'frozen';
+}
+
 export function buyResearch(s: GameState, id: string): boolean {
   const r = RESEARCH_BY_ID[id];
-  if (!r || !researchAvailable(s, id) || s.data < r.cost || computeMods(s).noResearch) return false;
+  if (!r || !researchAvailable(s, id) || s.data < r.cost || researchFrozen(s)) return false;
   s.data -= r.cost;
   s.research.push(id);
   return true;

@@ -80,3 +80,28 @@ describe('the Iron Wall', () => {
     expect(s.stocks.he4).toBeGreaterThan(he);
   });
 });
+
+describe('scientists and the southern sky', () => {
+  it('scientists join only once their element is found', async () => {
+    const { recruitScientist } = await import('../src/core/actions');
+    const s = newGame(0);
+    s.quarks = 500;
+    expect(recruitScientist(s, 'burbidge')).toBe(false);
+    s.discovered.push('Mg');
+    expect(recruitScientist(s, 'burbidge')).toBe(true);
+  });
+
+  it('southern stars hang off Eta Carinae and change the Iron Wall', () => {
+    const s = newGame(0);
+    s.stardust = 1e6;
+    expect(buyPerk(s, 'wd')).toBe(false);
+    buyPerk(s, 'core');
+    buyPerk(s, 'massive');
+    const before = computeMods(s);
+    expect(buyPerk(s, 'wd')).toBe(true);
+    expect(computeMods(s).photo).toBeLessThan(before.photo);
+    expect(buyPerk(s, 'heart')).toBe(true);
+    s.stocks.fe56 = CHANDRA * CORE_ATOMS_PER_MSUN;
+    expect(coreBonus(s)).toBeCloseTo(4);
+  });
+});

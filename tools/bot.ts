@@ -38,8 +38,12 @@ function candidates(s: GameState): Action[] {
     if (sl) out.push({ label: `up:${sl.t}@${i}`, cost: upgradeCost(s, i), apply: (x) => upgradeComponent(x, i) });
   });
   const empty = s.slots.map((sl, i) => (sl || ringOf(i) >= s.rings ? -1 : i)).filter((i) => i >= 0);
+  // a couple of empty slots per ring is plenty to judge a placement: the rest are the same choice
+  const perRing = new Map<number, number[]>();
+  for (const i of empty) { const r = ringOf(i); const l = perRing.get(r) ?? []; if (l.length < (FAST ? 2 : 4)) l.push(i); perRing.set(r, l); }
+  const picks = [...perRing.values()].flat();
   for (const c of COMPONENTS) {
-    for (const i of empty) {
+    for (const i of picks) {
       out.push({ label: `place:${c.id}@${i}`, cost: placeCost(s, c.id, m, ringOf(i)), apply: (x) => placeComponent(x, i, c.id) });
     }
   }
