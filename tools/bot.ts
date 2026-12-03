@@ -88,6 +88,12 @@ function decide(s: GameState, rate: number): void {
     for (const id of ALL_CHANNEL_IDS) {
       if (s.channels[id] === 0 && channelUnlocked(s, id, m0) && channelCost(s, id, m0) < Math.max(s.energy * 0.5, rate * 60)) buyChannel(s, id);
     }
+    // ...and saves up for one that's a short wait away rather than frittering the energy
+    for (const id of ALL_CHANNEL_IDS) {
+      if (FAST && s.channels[id] === 0 && channelUnlocked(s, id, m0) && channelCost(s, id, m0) < rate * 1800) {
+        if (buyChannel(s, id) === 0) return;
+      }
+    }
   }
   // a player sees "needs X MeV beam" and raises the weaker of bend/accel
   const m = computeMods(s);
@@ -141,14 +147,14 @@ function spendStardust(s: GameState): void {
  * multi: keep collapsing whenever Stardust per hour of the run has peaked (the usual prestige
  * rule of thumb), spending Stardust on perks each time. Used to pace Phase 2 across many runs.
  */
-export function simulate(opts: { active?: boolean; lock?: boolean; hours?: number; collapseAfter?: number; snapshotAt?: number[]; multi?: boolean; quiet?: boolean } = {}): BotResult {
+export function simulate(opts: { from?: GameState; active?: boolean; lock?: boolean; hours?: number; collapseAfter?: number; snapshotAt?: number[]; multi?: boolean; quiet?: boolean } = {}): BotResult {
   const active = !!opts.active;
   LOCK = !!opts.lock;
   FAST = !!opts.multi;
   STEP = FAST ? 9 : 3;
   const found: Record<string, number> = {};
   let collapseInfo: BotResult['collapse'] = null;
-  const s = newGame(0);
+  const s = opts.from ? structuredClone(opts.from) : newGame(0);
   const log: string[] = [];
   const seen = new Set(s.discovered);
   let rate = 0;
