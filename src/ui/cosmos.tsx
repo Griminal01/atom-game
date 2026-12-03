@@ -16,6 +16,27 @@ export function CosmosPanel() {
   const linked = !p.links.length || p.links.some((q) => (s.perks[q] ?? 0) > 0);
   const maxed = lvl >= p.max;
   const cost = p.cost(lvl);
+  // after the first collapse the constellation is what you came here for, unless another collapse is ready
+  const starsFirst = !ready && s.collapses > 0;
+  const collapseCard = (
+    <div class="collapse-card">
+      <h3>Stellar Collapse</h3>
+      <p>
+        Your star runs out of fuel and its core collapses. You lose this run's energy, reactions, collider and research.
+        You keep discoveries, Quarks and scientists, and gain <b>Stardust</b> for permanent perks.
+      </p>
+      <div class="kv">
+        <span>Requires</span><span style={{ color: s.discovered.includes('O') ? 'var(--mint)' : 'var(--amber)' }}>Oxygen discovered {s.discovered.includes('O') ? '✓' : '✗'}</span>
+        <span>Energy this run</span><span>{fmtEnergy(s.runEnergy)}</span>
+        <span>Stardust if you collapse now</span><span style={{ color: '#ffe8a3' }}>+{fmtNum(gain)}</span>
+      </div>
+      {!ready && s.discovered.includes('O') && <p style={{ margin: '0 0 8px' }}>Needs at least {fmtEnergy(COLLAPSE_BASE)} made this run.</p>}
+      <button class={`buy wide ${ready ? 'ok gold' : ''}`} onClick={() => ready && game.showModal({ k: 'collapse' })}>
+        <span class="x">{ready ? 'Collapse the star' : 'Not ready'}</span>
+        {ready && <span class="c num">+{fmtNum(gain)} ✦</span>}
+      </button>
+    </div>
+  );
 
   return (
     <>
@@ -26,25 +47,8 @@ export function CosmosPanel() {
         </div>
         <span class="dust num"><IconDust />{fmtNum(s.stardust)}</span>
       </div>
-      <div class="collapse-card">
-        <h3>Stellar Collapse</h3>
-        <p>
-          Your star runs out of fuel and its core collapses. You lose this run's energy, reactions, collider and research.
-          You keep discoveries, Quarks and scientists, and gain <b>Stardust</b> for permanent perks.
-        </p>
-        <div class="kv">
-          <span>Requires</span><span style={{ color: s.discovered.includes('O') ? 'var(--mint)' : 'var(--amber)' }}>Oxygen discovered {s.discovered.includes('O') ? '✓' : '✗'}</span>
-          <span>Energy this run</span><span>{fmtEnergy(s.runEnergy)}</span>
-          <span>Stardust if you collapse now</span><span style={{ color: '#ffe8a3' }}>+{fmtNum(gain)}</span>
-        </div>
-        {!ready && s.discovered.includes('O') && <p style={{ margin: '0 0 8px' }}>Needs at least {fmtEnergy(COLLAPSE_BASE)} made this run.</p>}
-        <button class={`buy wide ${ready ? 'ok gold' : ''}`} onClick={() => ready && game.showModal({ k: 'collapse' })}>
-          <span class="x">{ready ? 'Collapse the star' : 'Not ready'}</span>
-          {ready && <span class="c num">+{fmtNum(gain)} ✦</span>}
-        </button>
-      </div>
-
-      <div class="sec-h"><div><h2>Constellation</h2><div class="sub">Light stars connected to ones you've already lit.</div></div></div>
+      {!starsFirst && collapseCard}
+      <div class="sec-h"><div><h2>Constellation</h2><div class="sub">{s.totalStardust > 0 ? 'Light stars connected to ones you\'ve already lit. Start from Sirius.' : 'Your first Stellar Collapse earns Stardust to light these stars.'}</div></div></div>
       <div class="constellation">
         <svg viewBox="0 0 100 90" preserveAspectRatio="none">
           {PERKS.flatMap((a) => a.links.map((b) => {
@@ -79,6 +83,7 @@ export function CosmosPanel() {
           </button>
         )}
       </div>
+      {starsFirst && collapseCard}
     </>
   );
 }

@@ -86,6 +86,7 @@ export class Renderer {
   cx = 0;
   cy = 0;
   R = 100;
+  private bgKey = '';
 
   private bunches: Sprite[][] = [[], []];
   private bunchAngle = 0;
@@ -222,17 +223,22 @@ export class Renderer {
   private layout(): void {
     this.W = this.app.screen.width;
     this.H = this.app.screen.height;
-    const avail = Math.max(160, this.H - this.top - this.bottom);
+    const avail = Math.max(90, this.H - this.top - this.bottom);
     this.cx = this.W / 2;
     this.cy = this.top + avail / 2;
-    this.R = Math.max(60, Math.min(this.W * 0.38, avail * 0.4));
-    const old = this.bg.texture;
-    this.bg.texture = PixiTexture.from(backgroundCanvas(this.W, this.H));
-    if (old && old !== PixiTexture.EMPTY) old.destroy(true);
+    this.R = Math.max(36, Math.min(this.W * 0.38, avail * 0.4));
+    // the backdrop only depends on the screen size; skip the rebuild while the sheet animates
+    const bgKey = `${this.W}x${this.H}`;
+    if (bgKey !== this.bgKey) {
+      this.bgKey = bgKey;
+      const old = this.bg.texture;
+      this.bg.texture = PixiTexture.from(backgroundCanvas(this.W, this.H));
+      if (old && old !== PixiTexture.EMPTY) old.destroy(true);
+      for (const s of this.stars.children) s.position.set(Math.random() * this.W, Math.random() * this.H);
+    }
     this.ringGlow.position.set(this.cx, this.cy);
     this.ringGlow.scale.set((this.R / 77) * 1.0);
     this.hitCore.hitArea = new Circle(this.cx, this.cy, this.R * 0.82);
-    for (const s of this.stars.children) s.position.set(Math.random() * this.W, Math.random() * this.H);
     for (const n of this.slotNodes) n.key = '';
     this.floaterKey = '';
   }
@@ -444,6 +450,7 @@ export class Renderer {
       const key = `${sl?.t}|${sl?.l}|${quenched && blink}|${sel}|${R.toFixed(0)}|${v.slotStats[i]?.bonus.toFixed(2)}`;
       node.c.position.set(p.x, p.y);
       node.c.rotation = p.a + Math.PI / 2;
+      node.label.rotation = -node.c.rotation; // keep level numbers upright all round the ring
       const w = R * 0.34, h = R * 0.15;
       node.c.hitArea = new Rectangle(-w * 0.6, -h * 1.4, w * 1.2, h * 2.8);
       if (node.key === key) continue;
@@ -473,10 +480,9 @@ export class Renderer {
       node.glow.tint = col;
       node.glow.alpha = quenched ? 0.9 : 0.35 + Math.min(0.4, sl.l / 60) + (heatHot ? 0.1 : 0);
       node.glow.scale.set((w * 1.4) / 128, (h * 3) / 128);
-      node.label.text = `${sl.l}`;
+      node.label.text = R < 60 ? '' : `${sl.l}`; // too cramped to read on the mini ring
       node.label.style.fontSize = Math.max(9, h * 0.55);
       node.label.position.set(0, h * 0.95);
-      node.label.rotation = 0;
     }
     this.ringG.alpha = 1;
   }
@@ -616,7 +622,7 @@ export class Renderer {
     const t = this.textPool.pop() ?? new Text({ text: '', style: { fontFamily: '"Chakra Petch", system-ui, sans-serif', fontWeight: '800', fill: 0xffffff, stroke: { color: 0x05060f, width: 4 } } });
     t.text = text;
     t.style.fill = color;
-    t.style.fontSize = size;
+    t.style.fontSize = size * Math.min(1, Math.max(0.6, this.R / 110)); // shrink with the mini ring
     t.anchor.set(0.5);
     t.visible = true;
     const ip = this.slotPos(0);

@@ -22,6 +22,7 @@ export function App() {
     const measure = () => {
       const top = hud.current?.getBoundingClientRect().bottom ?? 120;
       const sheetTop = sheet.current?.getBoundingClientRect().top ?? window.innerHeight * 0.55;
+      document.documentElement.style.setProperty('--hud-bottom', `${Math.round(top)}px`);
       game.renderer.setLayout(top + 4, window.innerHeight - sheetTop + 4);
     };
     const ro = new ResizeObserver(measure);
@@ -147,6 +148,26 @@ const TABS: { id: Tab; label: string; Icon: () => preact.JSX.Element }[] = [
   { id: 'cosmos', label: 'Cosmos', Icon: IconStar },
 ];
 
+/** Tap or swipe the handle to pull the panel up (more list) or down (more collider). */
+function Grip() {
+  const y0 = useRef<number | null>(null);
+  const set = (big: boolean) => { if (game.sheetBig.value !== big) { game.sheetBig.value = big; game.bump(); } };
+  return (
+    <button
+      class="grip"
+      aria-label={game.sheetBig.value ? 'Shrink panel' : 'Expand panel'}
+      onPointerDown={(e) => { y0.current = e.clientY; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); }}
+      onPointerUp={(e) => {
+        const d = y0.current === null ? 0 : e.clientY - y0.current;
+        y0.current = null;
+        if (d < -24) set(true);
+        else if (d > 24) set(false);
+        else set(!game.sheetBig.value);
+      }}
+    />
+  );
+}
+
 function Sheet({ sheetRef }: { sheetRef: preact.RefObject<HTMLDivElement | null> }) {
   game.version.value; // signal-reading components only re-render on their own signals
   const tab = game.tab.value;
@@ -160,7 +181,8 @@ function Sheet({ sheetRef }: { sheetRef: preact.RefObject<HTMLDivElement | null>
   const labDot = RESEARCH.some((r) => researchAvailable(s, r.id) && s.data >= r.cost);
   const cosmosDot = canCollapse(s);
   return (
-    <div class="sheet" ref={sheetRef}>
+    <div class={`sheet ${game.sheetBig.value ? 'big' : ''}`} ref={sheetRef}>
+      <Grip />
       <div class="content" ref={content}>
         {tab === 'reactor' && <ReactorPanel />}
         {tab === 'collider' && <ColliderPanel />}

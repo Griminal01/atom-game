@@ -103,9 +103,11 @@ export interface BotResult {
   /** seconds from start of the session when each element was first discovered */
   found: Record<string, number>;
   collapse: { t: number; gain: number } | null;
+  /** deep copies of the state at the requested seconds */
+  snapshots: Record<number, GameState>;
 }
 
-export function simulate(opts: { active?: boolean; lock?: boolean; hours?: number; collapseAfter?: number } = {}): BotResult {
+export function simulate(opts: { active?: boolean; lock?: boolean; hours?: number; collapseAfter?: number; snapshotAt?: number[] } = {}): BotResult {
   const active = !!opts.active;
   LOCK = !!opts.lock;
   const found: Record<string, number> = {};
@@ -118,7 +120,9 @@ export function simulate(opts: { active?: boolean; lock?: boolean; hours?: numbe
   const T = (opts.hours ?? 4.5) * 3600;
   let nextDecide = 0;
   let lastReport = 0;
+  const snapshots: Record<number, GameState> = {};
   for (let t = 0; t < T; t += 1) {
+    if (opts.snapshotAt?.includes(t)) snapshots[t] = structuredClone(s);
     if (t >= nextDecide) { decide(s, rate); nextDecide = t + 5; }
     const r = tick(s, 1);
     rate = rate * 0.9 + r.energy * 0.1;
@@ -152,5 +156,5 @@ export function simulate(opts: { active?: boolean; lock?: boolean; hours?: numbe
       for (const d of s.discovered) seen.add(d);
     }
   }
-  return { log, found, collapse: collapseInfo };
+  return { log, found, collapse: collapseInfo, snapshots };
 }

@@ -5,7 +5,8 @@ import { COMP_BY_ID, COMPONENTS, IP_SLOT } from '../data/components';
 import { game } from '../game';
 import { IconBolt } from './icons';
 
-const fmtMeV = (v: number) => (v < 1000 ? `${v.toFixed(2)} MeV` : fmtEnergy(v * 1e6));
+/** Three significant figures so values fit the compact stat boxes. */
+const fmtMeV = (v: number) => (v < 1000 ? `${v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0)} MeV` : fmtEnergy(v * 1e6));
 
 export function ColliderPanel() {
   game.version.value;
@@ -30,33 +31,31 @@ export function ColliderPanel() {
       </div>
       <div class="stats">
         <div class={`stat-box ${need ? 'warn' : ''}`}>
-          <div class="k">Beam energy</div>
+          <div class="k">Beam</div>
           <div class="v num">{fmtMeV(c.beam)}</div>
-          <div class="s">{need ? `${need.d.name} needs ${fmtMeV(need.b)}` : 'Bend ' + fmtMeV(c.bend) + ' · Accel ' + fmtMeV(c.accel)}</div>
         </div>
         <div class="stat-box">
-          <div class="k">Luminosity</div>
-          <div class="v num">×{c.lumi.toFixed(2)}</div>
-          <div class="s">multiplies every reaction</div>
+          <div class="k">Lumi</div>
+          <div class="v num">×{fmtNum(c.lumi, true)}</div>
         </div>
         <div class={`stat-box ${c.ratio > 1 ? 'bad' : ''}`}>
           <div class="k">Heat</div>
-          <div class="v num" style={{ color: c.ratio > 1 ? 'var(--red)' : undefined }}>{Math.round(c.ratio * 100)}%</div>
-          <div class="s">{c.ratio > 1 ? `Overheating: output ×${c.eff.toFixed(2)}, quench risk` : `${fmtNum(c.heat, true)} / ${fmtNum(c.cooling, true)} cooling`}</div>
+          <div class="v num" style={{ color: c.ratio > 1 ? 'var(--red)' : c.ratio > 0.85 ? 'var(--amber)' : undefined }}>{Math.round(c.ratio * 100)}%</div>
         </div>
         <div class="stat-box">
           <div class="k">Data</div>
           <div class="v num" style={{ color: 'var(--violet)' }}>{fmtNum(c.dataRate, true)}/s</div>
-          <div class="s">from detectors</div>
         </div>
       </div>
-      {need && (
-        <div class="stat-box warn" style={{ marginBottom: '10px' }}>
-          <div class="s" style={{ color: 'var(--amber)' }}>
-            Beam energy is the lower of <b>bending</b> ({fmtMeV(c.bend)}) and <b>acceleration</b> ({fmtMeV(c.accel)}). Upgrade the weaker side: {c.bend <= c.accel ? 'Dipoles' : 'RF cavities'}.
-          </div>
-        </div>
-      )}
+      <div class="stat-line">
+        {need ? (
+          <span style={{ color: 'var(--amber)' }}>
+            <b style={{ color: 'inherit' }}>{need.d.name}</b> needs {fmtMeV(need.b)}. Beam is the lower of bending ({fmtMeV(c.bend)}) and acceleration ({fmtMeV(c.accel)}): upgrade {c.bend <= c.accel ? 'Dipoles' : 'RF cavities'}.
+          </span>
+        ) : (
+          <>Bend <b>{fmtMeV(c.bend)}</b> · Accel <b>{fmtMeV(c.accel)}</b> · Cooling <b>{fmtNum(c.heat, true)}/{fmtNum(c.cooling, true)}</b>{c.ratio > 1 && <span style={{ color: 'var(--red)' }}> · overheating: output ×{c.eff.toFixed(2)}, quench risk</span>}</>
+        )}
+      </div>
       <div class="minis">
         {s.slots.map((sl, i) => {
           const q = !!sl && sl.q > s.time;
@@ -76,6 +75,7 @@ export function ColliderPanel() {
           );
         })}
       </div>
+      <div class="mini-legend"><span><i />neighbour bonus active</span><span><b style={{ color: 'var(--violet)', fontSize: '9px' }}>IP</b> = where the beams cross</span></div>
       {moving !== null && (
         <div class="stat-box" style={{ marginBottom: '10px', borderColor: 'var(--cyan)' }}>
           <div class="row">

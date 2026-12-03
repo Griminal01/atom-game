@@ -14,6 +14,15 @@ export function ReactorPanel() {
   const s = game.s;
   const mode = s.settings.buyMode;
   const stocks = ISO_LIST.filter((k) => k !== 'p' && s.stocks[k] >= 1);
+  // first-session nudge: point at the cheapest affordable upgrade until the player gets the idea
+  const m = computeMods(s);
+  const bought = Object.values(s.channels).reduce((a, b) => a + b, 0);
+  const nudgeId = s.collapses === 0 && bought < 8
+    ? CHANNELS.filter((c) => !game.channelLocked(c.id))
+        .map((c) => ({ id: c.id, cost: channelCost(s, c.id, m, 1) }))
+        .filter((x) => x.cost <= s.energy)
+        .sort((a, b) => a.cost - b.cost)[0]?.id
+    : undefined;
   return (
     <>
       <div class="sec-h">
@@ -34,7 +43,7 @@ export function ReactorPanel() {
           {stocks.map((k) => <IsoChip key={k} iso={k} n={s.stocks[k]} />)}
         </div>
       )}
-      {CHANNELS.map((c) => <ChannelCard key={c.id} def={c} />)}
+      {CHANNELS.map((c) => <ChannelCard key={c.id} def={c} nudge={c.id === nudgeId} />)}
     </>
   );
 }
@@ -50,9 +59,16 @@ function IsoChip({ iso, n }: { iso: Iso; n: number }) {
   );
 }
 
+/** Beam current in amps with SI prefix; the game's base unit is 1 mA. */
+function fmtCurrent(mA: number): string {
+  const units: [number, string][] = [[1e9, 'MA'], [1e6, 'kA'], [1e3, 'A'], [1, 'mA']];
+  for (const [d, u] of units) if (mA >= d) return `${(mA / d).toFixed(mA / d < 10 ? 2 : mA / d < 100 ? 1 : 0)} ${u}`;
+  return `${mA.toFixed(2)} mA`;
+}
+
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
-function ChannelCard({ def }: { def: ChannelDef }) {
+function ChannelCard({ def, nudge }: { def: ChannelDef; nudge?: boolean }) {
   const s = game.s;
   const m = computeMods(s);
   const c = colliderStats(s, m);
@@ -114,7 +130,7 @@ function ChannelCard({ def }: { def: ChannelDef }) {
         <div class="name">{def.name}</div>
         <div class="eq">{def.eq}</div>
         {def.id === 'source' ? (
-          <div class="stat"><span>Beam current {beamCurrent(s, m).toFixed(2)} mA</span><span class="m">feeds p-reactions</span></div>
+          <div class="stat"><span>Beam {fmtCurrent(beamCurrent(s, m))}</span><span class="m">feed ×{fmtNum(beamCurrent(s, m), true)}</span></div>
         ) : lvl === 0 ? (
           <div class="stat"><span class="m">Q = {fmtMeV(def.q)} per reaction</span><span class="m">barrier {barrier.toFixed(2)} MeV</span></div>
         ) : (
@@ -126,9 +142,12 @@ function ChannelCard({ def }: { def: ChannelDef }) {
         {blocked && <div class="warn bad">Beam {c.beam.toFixed(2)} MeV &lt; {barrier.toFixed(2)} MeV barrier: upgrade the collider</div>}
         {starved && <div class="warn">Input-starved ({Math.round((util ?? 0) * 100)}%): needs more {starvedOf}</div>}
         {def.q < 0 && lvl > 0 && <div class="warn">Endothermic: costs {fmtMeV(-def.q)} per reaction</div>}
-        <div class="mile" title={`×2 at level ${ms}`}><i style={{ width: `${mileP * 100}%` }} /></div>
+        <div class="mile-row">
+          <div class="mile"><i style={{ width: `${mileP * 100}%` }} /></div>
+          <span class="num">×2 @ Lv {ms}</span>
+        </div>
       </div>
-      <button class={`buy ${ok ? 'ok' : ''}`} onClick={() => game.buyChannel(def.id)}>
+      <button class={`buy ${ok ? 'ok' : ''} ${nudge ? 'nudge' : ''}`} onClick={() => game.buyChannel(def.id)}>
         <span class="x">{lvl === 0 ? 'Build' : `+${count} lv`}</span>
         <span class="c num"><IconBolt color="currentColor" />{fmtEnergy(cost)}</span>
       </button>

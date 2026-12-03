@@ -45,6 +45,8 @@ class Game {
   tab = signal<Tab>('reactor');
   slot = signal<number | null>(null);
   moveFrom = signal<number | null>(null);
+  /** bottom sheet pulled up to show more of the panel */
+  sheetBig = signal(false);
   modal = signal<Modal | null>(null);
   toasts = signal<Toast[]>([]);
   hoyle = signal<null | { start: number }>(null);
