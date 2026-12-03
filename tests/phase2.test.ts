@@ -3,7 +3,7 @@ import { buyPerk } from '../src/core/actions';
 import { CHANDRA, coreAtoms, channelUnlocked, colliderStats, computeMods, coreBonus, nextDiscovery, photoShare, placeCost } from '../src/core/rules';
 import { migrate } from '../src/core/save';
 import { newGame } from '../src/core/state';
-import { tick } from '../src/core/sim';
+import { fairShare, tick } from '../src/core/sim';
 import { CHANNELS } from '../src/data/channels';
 import { RINGS } from '../src/data/components';
 import { ISOTOPES } from '../src/data/isotopes';
@@ -104,5 +104,15 @@ describe('scientists and the southern sky', () => {
     expect(buyPerk(s, 'heart')).toBe(true);
     s.stocks.fe56 = coreAtoms(CHANDRA);
     expect(coreBonus(s)).toBeCloseTo(4);
+  });
+});
+
+describe('max-min sharing', () => {
+  it('meets small demands in full and splits the rest evenly', () => {
+    const wants = new Map([[0, 1], [1, 100], [2, 100]]);
+    expect(fairShare(wants, 51, 0)).toBe(1);
+    expect(fairShare(wants, 51, 1)).toBe(25);
+    expect(fairShare(wants, 500, 2)).toBe(100);
+    expect(fairShare(wants, 0, 0)).toBe(0);
   });
 });

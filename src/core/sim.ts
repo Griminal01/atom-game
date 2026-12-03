@@ -44,21 +44,23 @@ export function emptyResult(): TickResult {
 /**
  * Run every reaction channel for dt seconds. Channels run in chain order, each
  * limited by the stock of its inputs. Reactions that want the same isotope share
- * it in proportion to demand; side branches get at most SIDE_SHARE of it.
+ * it max-min fairly (small demands are met in full, the rest split evenly);
+ * side branches get at most SIDE_SHARE of it.
  */
 export function produce(s: GameState, dt: number, m: Mods, c: ColliderStats, out: TickResult, mult = 1, manual = false): void {
   const eMult = 1e6 * m.energy * discoveryMult(s);
-  // capacity and outstanding demand per input, so a contested isotope is shared fairly
+  // outstanding demand per input, so a contested isotope is shared fairly
   // instead of going to whichever reaction happens to run first
   const caps: number[] = [];
-  const remMain: Partial<Record<Iso, number>> = {};
-  const remSide: Partial<Record<Iso, number>> = {};
+  const pending: Partial<Record<Iso, { main: Map<number, number>; side: Map<number, number> }>> = {};
   CHANNELS.forEach((def, i) => {
     const cap = def.id === 'source' ? 0 : channelCapacity(s, def.id, m, c, manual) * dt * mult;
     caps[i] = cap;
     if (cap <= 0) return;
-    const rem = def.side ? remSide : remMain;
-    for (const k in def.inputs) rem[k as Iso] = (rem[k as Iso] ?? 0) + cap * def.inputs[k as Iso]!;
+    for (const k in def.inputs) {
+      const p = (pending[k as Iso] ??= { main: new Map(), side: new Map() });
+      (def.side ? p.side : p.main).set(i, cap * def.inputs[k as Iso]!);
+    }
   });
   CHANNELS.forEach((def, i) => {
     const cap = caps[i];
@@ -67,19 +69,15 @@ export function produce(s: GameState, dt: number, m: Mods, c: ColliderStats, out
     for (const k in def.inputs) {
       const iso = k as Iso;
       const need = def.inputs[iso]!;
-      const want = cap * need;
-      const stock = s.stocks[iso];
-      const main = remMain[iso] ?? 0;
-      const side = remSide[iso] ?? 0;
-      const sideCap = Math.min(side, SIDE_SHARE * stock);
-      const denom = main + sideCap;
-      const mine = def.side ? want * (side > 0 ? sideCap / side : 1) : want;
-      const allow = denom > stock ? (mine * stock) / denom : mine;
+      const p = pending[iso]!;
+      const stock = Math.max(0, s.stocks[iso]);
+      const sidePool = Math.min(sum(p.side), SIDE_SHARE * stock);
+      const allow = def.side ? fairShare(p.side, sidePool, i) : fairShare(p.main, stock - sidePool, i);
       n = Math.min(n, allow / need);
     }
     for (const k in def.inputs) {
-      const rem = def.side ? remSide : remMain;
-      rem[k as Iso]! -= cap * def.inputs[k as Iso]!;
+      const p = pending[k as Iso]!;
+      (def.side ? p.side : p.main).delete(i);
     }
     if (def.q < 0) n = Math.min(n, s.energy / (-def.q * eMult));
     if (n <= 0) { out.util[def.id] = 0; return; }
@@ -103,6 +101,26 @@ export function produce(s: GameState, dt: number, m: Mods, c: ColliderStats, out
     out.util[def.id] = n / cap;
     s.stats.reactions += n;
   });
+}
+
+function sum(m: Map<number, number>): number {
+  let a = 0;
+  for (const v of m.values()) a += v;
+  return a;
+}
+
+/** Max-min fair allocation of `budget` among `wants`: the share consumer `id` may take. */
+export function fairShare(wants: Map<number, number>, budget: number, id: number): number {
+  const mine = wants.get(id) ?? 0;
+  if (budget <= 0) return 0;
+  const ws = [...wants.values()].sort((a, b) => a - b);
+  let rem = budget;
+  for (let j = 0; j < ws.length; j++) {
+    const level = rem / (ws.length - j);
+    if (ws[j] >= level) return Math.min(mine, level);
+    rem -= ws[j];
+  }
+  return mine;
 }
 
 /** Radioactive stocks decay toward stability, releasing their decay energy. */
