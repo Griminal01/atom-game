@@ -14,6 +14,8 @@ export interface DiscoveryDef {
   threshold: number;
   quarks: number;
   hint: string;
+  /** channels that make it; the goal is only offered once one of them is unlocked */
+  via?: ChannelId[];
 }
 
 /** The order the slice reveals elements, with atoms needed to confirm each. */
@@ -25,6 +27,27 @@ export const DISCOVERIES: DiscoveryDef[] = [
   { sym: 'Li', threshold: 50, quarks: 8, hint: 'Spallation: smash oxygen with fast protons' },
   { sym: 'B', threshold: 60, quarks: 8, hint: 'Spallation fragments' },
   { sym: 'Be', threshold: 25, quarks: 8, hint: 'Spallation fragments (the rarest)' },
+  // Phase 2: stellar burning. Odd-Z elements come off side branches.
+  { sym: 'Ne', threshold: 60, quarks: 10, hint: 'Carbon burning: fuse two carbon nuclei', via: ['cc'] },
+  { sym: 'F', threshold: 30, quarks: 8, hint: 'Fluorine Forge: nitrogen + helium, then a proton', via: ['nalpha'] },
+  { sym: 'Na', threshold: 40, quarks: 8, hint: 'The proton branch of carbon burning', via: ['ccna'] },
+  { sym: 'Mg', threshold: 60, quarks: 10, hint: 'Neon burning: alpha capture on neon', via: ['nealpha'] },
+  { sym: 'Al', threshold: 40, quarks: 8, hint: 'The Mg–Al cycle: protons on magnesium', via: ['mgp'] },
+  { sym: 'Si', threshold: 80, quarks: 10, hint: 'Oxygen burning: fuse two oxygen nuclei', via: ['oo'] },
+  { sym: 'P', threshold: 40, quarks: 8, hint: 'The proton branch of oxygen burning', via: ['oop'] },
+  { sym: 'S', threshold: 80, quarks: 10, hint: 'Alpha capture on silicon', via: ['sialpha'] },
+  { sym: 'Cl', threshold: 40, quarks: 8, hint: 'Proton capture on sulfur', via: ['sp'] },
+  { sym: 'Ar', threshold: 80, quarks: 10, hint: 'Climb the alpha ladder: sulfur + helium', via: ['salpha'] },
+  { sym: 'K', threshold: 40, quarks: 8, hint: 'Proton capture on argon', via: ['arp'] },
+  { sym: 'Ca', threshold: 100, quarks: 12, hint: 'Alpha ladder: argon + helium', via: ['aralpha'] },
+  { sym: 'Sc', threshold: 30, quarks: 10, hint: 'Proton capture on calcium', via: ['cap'] },
+  { sym: 'Ti', threshold: 80, quarks: 12, hint: 'Alpha ladder: calcium + helium', via: ['caalpha'] },
+  { sym: 'V', threshold: 30, quarks: 10, hint: 'Proton capture on titanium', via: ['tip'] },
+  { sym: 'Cr', threshold: 80, quarks: 12, hint: 'Alpha ladder: titanium + helium', via: ['tialpha'] },
+  { sym: 'Mn', threshold: 30, quarks: 10, hint: 'Proton capture on chromium', via: ['crp'] },
+  { sym: 'Ni', threshold: 100, quarks: 15, hint: 'The last rung: chromium + two alphas', via: ['cralpha'] },
+  { sym: 'Co', threshold: 60, quarks: 15, hint: 'Wait: nickel-56 decays to cobalt-56 (half-life 6 days)', via: ['cralpha'] },
+  { sym: 'Fe', threshold: 150, quarks: 25, hint: 'Wait: cobalt-56 decays to iron-56 (half-life 77 days)', via: ['cralpha'] },
 ];
 
 export function nextDiscovery(s: GameState): DiscoveryDef | null {
@@ -32,6 +55,7 @@ export function nextDiscovery(s: GameState): DiscoveryDef | null {
   for (const d of DISCOVERIES) {
     if (s.discovered.includes(d.sym)) continue;
     if (['Li', 'Be', 'B'].includes(d.sym) && !m.spallation) continue;
+    if (d.via && !d.via.some((id) => channelUnlocked(s, id, m))) continue;
     return d;
   }
   return null;
@@ -153,6 +177,7 @@ export function channelUnlocked(s: GameState, id: ChannelId, m: Mods): boolean {
   const def = CHANNEL_BY_ID[id];
   if (!def.unlock) return true;
   if (def.unlock === 'cosmic') return m.spallation;
+  if (def.unlock === 'massive') return m.massiveStar;
   if (def.unlock === 'D') return (s.made.D ?? 0) > 0;
   if (def.unlock === 'He3') return (s.made.He3 ?? 0) > 0;
   return s.discovered.includes(def.unlock);

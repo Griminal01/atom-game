@@ -5,9 +5,12 @@ export function coulombBarrier(z1: number, a1: number, z2: number, a2: number): 
   return (1.44 * z1 * z2) / (1.2 * (Math.cbrt(a1) + Math.cbrt(a2)));
 }
 
-export type ChannelId = 'source' | 'pp' | 'pd' | 'he3' | 'alpha3' | 'cno' | 'calpha' | 'spall';
+export type ChannelId = 'source' | 'pp' | 'pd' | 'he3' | 'alpha3' | 'cno' | 'calpha' | 'spall'
+  // Phase 2: stellar burning
+  | 'cc' | 'ccna' | 'nalpha' | 'nealpha' | 'mgp' | 'oo' | 'oop' | 'sialpha' | 'sp'
+  | 'salpha' | 'arp' | 'aralpha' | 'cap' | 'caalpha' | 'tip' | 'tialpha' | 'crp' | 'cralpha';
 
-export type EraId = 'beam' | 'pp' | 'helium' | 'cno' | 'cosmic';
+export type EraId = 'beam' | 'pp' | 'helium' | 'cno' | 'cosmic' | 'carbon' | 'neon' | 'oxygen' | 'silicon';
 
 /** Eras in the order the player meets them. Phase 2 adds stellar burning stages here. */
 export const ERAS: { id: EraId; name: string; blurb: string }[] = [
@@ -16,6 +19,10 @@ export const ERAS: { id: EraId; name: string; blurb: string }[] = [
   { id: 'helium', name: 'Helium burning', blurb: 'Red giants forge carbon and oxygen' },
   { id: 'cno', name: 'CNO cycle', blurb: 'Carbon catalyses hydrogen burning in heavier stars' },
   { id: 'cosmic', name: 'Cosmic rays', blurb: 'Fragments chipped off in deep space' },
+  { id: 'carbon', name: 'Carbon burning', blurb: 'Only stars over 8 Suns get hot enough' },
+  { id: 'neon', name: 'Neon burning', blurb: 'A few years left in the star\'s life' },
+  { id: 'oxygen', name: 'Oxygen burning', blurb: 'Months left: the core is 2 billion K' },
+  { id: 'silicon', name: 'Silicon burning', blurb: 'One day left: climbing the alpha ladder to iron' },
 ];
 
 export interface ChannelDef {
@@ -99,6 +106,133 @@ export const CHANNELS: ChannelDef[] = [
     baseRate: 0.1, baseCost: 1e23, growth: 1.2, unlock: 'cosmic', unlockText: 'Stardust perk: Cosmic Rays',
     fact: 'Galactic cosmic rays chip lithium, beryllium and boron off heavier nuclei. It costs energy, but stars can\'t make these elements any other way.',
     color: 0xff7ce6,
+  },
+  // ---------------------------------------------------------------- Phase 2: stellar burning
+  {
+    id: 'cc', era: 'carbon', name: 'Carbon Burning', eq: '¹²C + ¹²C → ²⁰Ne + ⁴He',
+    inputs: { c12: 2 }, outputs: { ne20: 1, he4: 1 }, q: 4.617, barrier: coulombBarrier(6, 12, 6, 12),
+    baseRate: 0.3, baseCost: 3e25, growth: 1.2, unlock: 'massive', unlockText: 'Stardust perk: Massive Star',
+    fact: 'Two carbon nuclei fuse at 600 million K. A star of 20 Suns burns its carbon in about 1,000 years, after 10 million years on hydrogen.',
+    color: 0xff9f43,
+  },
+  {
+    id: 'ccna', era: 'carbon', name: 'Carbon Burning (p branch)', eq: '¹²C + ¹²C → ²³Na + p',
+    inputs: { c12: 2 }, outputs: { na23: 1 }, q: 2.241, barrier: coulombBarrier(6, 12, 6, 12),
+    baseRate: 0.25, baseCost: 2e27, growth: 1.2, unlock: 'Ne', unlockText: 'Discover neon',
+    fact: 'The same collision can split three ways. This branch makes almost all the sodium in the universe, including the salt in the sea.',
+    color: 0xffd166,
+  },
+  {
+    id: 'nalpha', era: 'helium', name: 'Fluorine Forge', eq: '¹⁴N + α → ¹⁸F → ¹⁸O, + p → ¹⁹F',
+    inputs: { n14: 1, he4: 1 }, outputs: { f19: 1 }, q: 12.41, barrier: coulombBarrier(7, 14, 2, 4), pfed: true,
+    baseRate: 0.02, baseCost: 5e27, growth: 1.2, unlock: 'Ne', unlockText: 'Discover neon',
+    fact: 'Fluorine is fragile: protons destroy it easily, so it only survives if it is carried out of the hot zone quickly, as happens in pulsing giant stars.',
+    color: 0xb2f2bb,
+  },
+  {
+    id: 'nealpha', era: 'neon', name: 'Neon Burning', eq: '²⁰Ne + ⁴He → ²⁴Mg + γ',
+    inputs: { ne20: 1, he4: 1 }, outputs: { mg24: 1 }, q: 9.316, barrier: coulombBarrier(10, 20, 2, 4),
+    baseRate: 0.25, baseCost: 3e28, growth: 1.2, unlock: 'Ne', unlockText: 'Discover neon',
+    fact: 'At 1.2 billion K, gamma rays knock alphas off neon, and other neon nuclei catch them. Net result: neon becomes magnesium and oxygen.',
+    color: 0xff6b6b,
+  },
+  {
+    id: 'mgp', era: 'neon', name: 'Mg–Al Cycle', eq: '²⁶Mg + p → ²⁷Al + γ',
+    inputs: { mg24: 1 }, outputs: { al27: 1 }, q: 8.271, barrier: coulombBarrier(12, 26, 1, 1), pfed: true,
+    baseRate: 0.05, baseCost: 3e30, growth: 1.2, unlock: 'Mg', unlockText: 'Discover magnesium',
+    fact: 'Its radioactive cousin ²⁶Al glows at 1.809 MeV across the whole Milky Way: proof that the galaxy is still making new elements today.',
+    color: 0xced4da,
+  },
+  {
+    id: 'oo', era: 'oxygen', name: 'Oxygen Burning', eq: '¹⁶O + ¹⁶O → ²⁸Si + ⁴He',
+    inputs: { o16: 2 }, outputs: { si28: 1, he4: 1 }, q: 9.594, barrier: coulombBarrier(8, 16, 8, 16),
+    baseRate: 0.2, baseCost: 2e31, growth: 1.21, unlock: 'Mg', unlockText: 'Discover magnesium',
+    fact: 'At 2 billion K oxygen fuses with itself. A massive star burns through its oxygen in under a year.',
+    color: 0x74c0fc,
+  },
+  {
+    id: 'oop', era: 'oxygen', name: 'Oxygen Burning (p branch)', eq: '¹⁶O + ¹⁶O → ³¹P + p',
+    inputs: { o16: 2 }, outputs: { p31: 1 }, q: 7.678, barrier: coulombBarrier(8, 16, 8, 16),
+    baseRate: 0.15, baseCost: 3e33, growth: 1.21, unlock: 'Si', unlockText: 'Discover silicon',
+    fact: 'Every phosphorus atom in your DNA was made in the last months of a massive star\'s life.',
+    color: 0xffa8a8,
+  },
+  {
+    id: 'sialpha', era: 'oxygen', name: 'Silicon Alpha Capture', eq: '²⁸Si + ⁴He → ³²S + γ',
+    inputs: { si28: 1, he4: 1 }, outputs: { s32: 1 }, q: 6.948, barrier: coulombBarrier(14, 28, 2, 4),
+    baseRate: 0.2, baseCost: 1e34, growth: 1.21, unlock: 'Si', unlockText: 'Discover silicon',
+    fact: 'The first rung of the alpha ladder. From here every step adds one helium nucleus: 2 protons and 2 neutrons.',
+    color: 0xfcc419,
+  },
+  {
+    id: 'sp', era: 'oxygen', name: 'Sulfur Proton Capture', eq: '³⁴S + p → ³⁵Cl + γ',
+    inputs: { s32: 1 }, outputs: { cl35: 1 }, q: 6.371, barrier: coulombBarrier(16, 34, 1, 1), pfed: true,
+    baseRate: 0.04, baseCost: 1e36, growth: 1.21, unlock: 'S', unlockText: 'Discover sulfur',
+    fact: 'Odd-numbered elements like chlorine are rarer than their even neighbours: they sit off the main alpha ladder.',
+    color: 0x8ce99a,
+  },
+  {
+    id: 'salpha', era: 'silicon', name: 'Sulfur Alpha Capture', eq: '³²S + ⁴He → ³⁶Ar + γ',
+    inputs: { s32: 1, he4: 1 }, outputs: { ar36: 1 }, q: 6.639, barrier: coulombBarrier(16, 32, 2, 4),
+    baseRate: 0.2, baseCost: 3e36, growth: 1.22, unlock: 'S', unlockText: 'Discover sulfur',
+    fact: 'Silicon burning is not really fusion of silicon: gamma rays shatter some nuclei and the freed alphas climb the ladder on the rest.',
+    color: 0xd0bfff,
+  },
+  {
+    id: 'arp', era: 'silicon', name: 'Argon Proton Capture', eq: '³⁸Ar + p → ³⁹K + γ',
+    inputs: { ar36: 1 }, outputs: { k39: 1 }, q: 6.381, barrier: coulombBarrier(18, 38, 1, 1), pfed: true,
+    baseRate: 0.04, baseCost: 5e38, growth: 1.22, unlock: 'Ar', unlockText: 'Discover argon',
+    fact: 'Bananas are slightly radioactive because a tiny share of potassium is ⁴⁰K, half-life 1.25 billion years.',
+    color: 0xe599f7,
+  },
+  {
+    id: 'aralpha', era: 'silicon', name: 'Argon Alpha Capture', eq: '³⁶Ar + ⁴He → ⁴⁰Ca + γ',
+    inputs: { ar36: 1, he4: 1 }, outputs: { ca40: 1 }, q: 7.040, barrier: coulombBarrier(18, 36, 2, 4),
+    baseRate: 0.2, baseCost: 2e39, growth: 1.22, unlock: 'Ar', unlockText: 'Discover argon',
+    fact: '⁴⁰Ca is "doubly magic": 20 protons and 20 neutrons both fill complete nuclear shells, so it is unusually stable.',
+    color: 0xf8f9fa,
+  },
+  {
+    id: 'cap', era: 'silicon', name: 'Calcium Proton Capture', eq: '⁴⁴Ca + p → ⁴⁵Sc + γ',
+    inputs: { ca40: 1 }, outputs: { sc45: 1 }, q: 6.890, barrier: coulombBarrier(20, 44, 1, 1), pfed: true,
+    baseRate: 0.03, baseCost: 3e41, growth: 1.22, unlock: 'Ca', unlockText: 'Discover calcium',
+    fact: 'Mendeleev predicted scandium in 1871 as "eka-boron" from a gap in his table. It was found 8 years later.',
+    color: 0x99e9f2,
+  },
+  {
+    id: 'caalpha', era: 'silicon', name: 'Calcium Alpha Capture', eq: '⁴⁰Ca + ⁴He → ⁴⁴Ti + γ',
+    inputs: { ca40: 1, he4: 1 }, outputs: { ti44: 1 }, q: 5.127, barrier: coulombBarrier(20, 40, 2, 4),
+    baseRate: 0.18, baseCost: 1e42, growth: 1.23, unlock: 'Ca', unlockText: 'Discover calcium',
+    fact: 'Telescopes have seen the gamma-ray glow of ⁴⁴Ti in the remnant of Cassiopeia A, made in a supernova 350 years ago.',
+    color: 0xadb5bd,
+  },
+  {
+    id: 'tip', era: 'silicon', name: 'Titanium Proton Capture', eq: '⁵⁰Ti + p → ⁵¹V + γ',
+    inputs: { ti44: 1 }, outputs: { v51: 1 }, q: 8.062, barrier: coulombBarrier(22, 50, 1, 1), pfed: true,
+    baseRate: 0.03, baseCost: 2e44, growth: 1.23, unlock: 'Ti', unlockText: 'Discover titanium',
+    fact: 'Vanadium was discovered twice: in 1801, then dismissed as impure chromium, and again in 1830.',
+    color: 0x63e6be,
+  },
+  {
+    id: 'tialpha', era: 'silicon', name: 'Titanium Alpha Capture', eq: '⁴⁴Ti + ⁴He → ⁴⁸Cr + γ',
+    inputs: { ti44: 1, he4: 1 }, outputs: { cr48: 1 }, q: 7.696, barrier: coulombBarrier(22, 44, 2, 4),
+    baseRate: 0.16, baseCost: 1e45, growth: 1.23, unlock: 'Ti', unlockText: 'Discover titanium',
+    fact: 'The ladder only climbs because silicon burning lasts about a day. Any longer and the star would have stopped making these nuclei.',
+    color: 0xff8787,
+  },
+  {
+    id: 'crp', era: 'silicon', name: 'Chromium Proton Capture', eq: '⁵⁴Cr + p → ⁵⁵Mn + γ',
+    inputs: { cr48: 1 }, outputs: { mn55: 1 }, q: 8.067, barrier: coulombBarrier(24, 54, 1, 1), pfed: true,
+    baseRate: 0.03, baseCost: 2e47, growth: 1.23, unlock: 'Cr', unlockText: 'Discover chromium',
+    fact: 'Much of the universe\'s manganese comes from white dwarfs that explode as type Ia supernovae.',
+    color: 0xffc9c9,
+  },
+  {
+    id: 'cralpha', era: 'silicon', name: 'The Last Rung', eq: '⁴⁸Cr + 2 ⁴He → ⁵⁶Ni (via ⁵²Fe)',
+    inputs: { cr48: 1, he4: 2 }, outputs: { ni56: 1 }, q: 15.94, barrier: coulombBarrier(24, 48, 2, 4),
+    baseRate: 0.14, baseCost: 1e48, growth: 1.24, unlock: 'Cr', unlockText: 'Discover chromium',
+    fact: 'Stars make nickel-56, not iron. It decays to cobalt-56 in 6 days and to iron-56 in 77 more. The iron in your blood was nickel first.',
+    color: 0xe8590c,
   },
 ];
 

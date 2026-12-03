@@ -1,7 +1,7 @@
-import type { ChannelId } from '../data/channels';
+import { CHANNELS, type ChannelId } from '../data/channels';
 import type { CompType } from '../data/components';
 import { RING_SLOTS } from '../data/components';
-import type { Iso } from '../data/isotopes';
+import { ISO_LIST, type Iso } from '../data/isotopes';
 
 export interface Slot {
   t: CompType;
@@ -27,6 +27,8 @@ export interface Settings {
   autoBuy: boolean;
   autoUpgrade: boolean;
   autoResearch: boolean;
+  /** Reactor era sections the player folded away */
+  fold: string[];
 }
 
 export interface GameState {
@@ -75,11 +77,15 @@ export interface GameState {
 export const SAVE_VERSION = 1;
 
 export function freshStocks(): Record<Iso, number> {
-  return { p: 50, d: 0, he3: 0, he4: 0, c12: 0, n14: 0, o16: 0, li7: 0, be9: 0, b11: 0 };
+  const s = Object.fromEntries(ISO_LIST.map((k) => [k, 0])) as Record<Iso, number>;
+  s.p = 50;
+  return s;
 }
 
 export function freshChannels(): Record<ChannelId, number> {
-  return { source: 0, pp: 1, pd: 0, he3: 0, alpha3: 0, cno: 0, calpha: 0, spall: 0 };
+  const c = Object.fromEntries(CHANNELS.map((d) => [d.id, 0])) as Record<ChannelId, number>;
+  c.pp = 1;
+  return c;
 }
 
 export function freshSlots(): (Slot | null)[] {
@@ -121,7 +127,7 @@ export function newGame(now = Date.now()): GameState {
     exoticAt: 150,
     rng: (now % 2147483646) + 1,
     lastSeen: now,
-    settings: { sound: true, music: true, haptics: true, quality: 'high', buyMode: 1, autoBuy: true, autoUpgrade: true, autoResearch: true },
+    settings: { sound: true, music: true, haptics: true, quality: 'high', buyMode: 1, autoBuy: true, autoUpgrade: true, autoResearch: true, fold: [] },
     stats: { taps: 0, hoylePerfect: 0, exotics: 0, quenches: 0, reactions: 0 },
     seenIntro: false,
     tut: 0,

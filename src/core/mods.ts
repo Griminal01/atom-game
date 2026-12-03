@@ -1,4 +1,4 @@
-import type { ChannelId } from '../data/channels';
+import { CHANNELS, type ChannelId } from '../data/channels';
 
 /** Every multiplier in the game, rebuilt from research, perks, scientists and buffs. */
 export interface Mods {
@@ -24,6 +24,7 @@ export interface Mods {
   quenchChance: number;
   exoticFreq: number;
   spallation: boolean;
+  massiveStar: boolean; // Massive Star perk: carbon burning and beyond
   costDiscount: number; // multiplier on channel costs
   compDiscount: number; // multiplier on component place/upgrade costs
   adjacency: number; // scales the bonus part of neighbour bonuses (1.25 → 1 + 0.25·adjacency)
@@ -37,7 +38,7 @@ export interface Mods {
 export function baseMods(): Mods {
   return {
     allRate: 1,
-    channel: { source: 1, pp: 1, pd: 1, he3: 1, alpha3: 1, cno: 1, calpha: 1, spall: 1 },
+    channel: Object.fromEntries(CHANNELS.map((c) => [c.id, 1])) as Record<ChannelId, number>,
     energy: 1,
     dipole: 1, rf: 1, quad: 1, cryo: 1, detector: 1, data: 1,
     heat: 1, barrier: 1,
@@ -50,6 +51,7 @@ export function baseMods(): Mods {
     quenchChance: 1,
     exoticFreq: 1,
     spallation: false,
+    massiveStar: false,
     costDiscount: 1,
     compDiscount: 1,
     adjacency: 1,

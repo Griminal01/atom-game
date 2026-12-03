@@ -62,10 +62,21 @@ export function ReactorPanel() {
       {ERAS.map((era) => {
         const list = CHANNELS.filter((c) => c.era === era.id && shown.has(c.id));
         if (!list.length) return null;
+        const folded = s.settings.fold.includes(era.id);
+        const toggle = () => game.setSetting('fold', folded ? s.settings.fold.filter((x) => x !== era.id) : [...s.settings.fold, era.id]);
+        const canBuy = folded && list.some((c) => !game.channelLocked(c.id) && channelCost(s, c.id, m, 1) <= s.energy);
+        const income = list.reduce((a, c) => a + (game.rate.reactions[c.id] ?? 0) * c.q, 0) * 1e6 * m.energy * discoveryMult(s);
         return (
           <section key={era.id}>
-            {era.id !== 'beam' && <div class="era-h"><b>{era.name}</b><span>{era.blurb}</span></div>}
-            {list.map((c) => <ChannelCard key={c.id} def={c} nudge={c.id === nudgeId} />)}
+            {era.id !== 'beam' && (
+              <button class={`era-h ${folded ? 'folded' : ''}`} onClick={toggle} aria-expanded={!folded}>
+                <i class="chev" />
+                <b>{era.name}</b>
+                {folded ? <span class="num">{list.length} · +{fmtEnergy(Math.max(0, income))}/s</span> : <span>{era.blurb}</span>}
+                {canBuy && <i class="sdot" />}
+              </button>
+            )}
+            {!folded && list.map((c) => <ChannelCard key={c.id} def={c} nudge={c.id === nudgeId} />)}
           </section>
         );
       })}

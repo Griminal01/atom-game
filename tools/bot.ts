@@ -21,8 +21,10 @@ interface Action { label: string; cost: number; apply: (s: GameState) => boolean
 
 const HORIZON = 90;
 let LOCK = false;
+/** coarser projections and fewer decisions for long multi-run campaigns */
+let FAST = false;
 const CHECKPOINTS = [60, 120, 300, 600, 1200, 1800, 2700, 3600, 5400, 7200, 7800, 9000, 10800, 12600, 14400];
-const STEP = 3;
+let STEP = 3;
 
 function candidates(s: GameState): Action[] {
   const m = computeMods(s);
@@ -116,11 +118,28 @@ export interface BotResult {
   collapse: { t: number; gain: number } | null;
   /** deep copies of the state at the requested seconds */
   snapshots: Record<number, GameState>;
+  runs: { t: number; gain: number; len: number; reached: string }[];
 }
 
-export function simulate(opts: { active?: boolean; lock?: boolean; hours?: number; collapseAfter?: number; snapshotAt?: number[] } = {}): BotResult {
+/** Perks in the order a sensible player lights them, then the cheapest repeatable ones. */
+function spendStardust(s: GameState): void {
+  for (const id of ['cosmic', 'core', 'massive']) { buyPerk(s, 'core'); buyPerk(s, id); }
+  for (let k = 0; k < 200; k++) {
+    const opts = PERKS.filter((p) => (s.perks[p.id] ?? 0) < p.max && (!p.links.length || p.links.some((q) => (s.perks[q] ?? 0) > 0)))
+      .sort((a, b) => a.cost(s.perks[a.id] ?? 0) - b.cost(s.perks[b.id] ?? 0));
+    if (!opts.length || !buyPerk(s, opts[0].id)) break;
+  }
+}
+
+/**
+ * multi: keep collapsing whenever Stardust per hour of the run has peaked (the usual prestige
+ * rule of thumb), spending Stardust on perks each time. Used to pace Phase 2 across many runs.
+ */
+export function simulate(opts: { active?: boolean; lock?: boolean; hours?: number; collapseAfter?: number; snapshotAt?: number[]; multi?: boolean; quiet?: boolean } = {}): BotResult {
   const active = !!opts.active;
   LOCK = !!opts.lock;
+  FAST = !!opts.multi;
+  STEP = FAST ? 9 : 3;
   const found: Record<string, number> = {};
   let collapseInfo: BotResult['collapse'] = null;
   const s = newGame(0);
@@ -132,11 +151,13 @@ export function simulate(opts: { active?: boolean; lock?: boolean; hours?: numbe
   let nextDecide = 0;
   let lastReport = 0;
   const snapshots: Record<number, GameState> = {};
+  let lastFind = 0;
+  const runs: { t: number; gain: number; len: number; reached: string }[] = [];
   for (let t = 0; t < T; t += 1) {
     if (opts.snapshotAt?.includes(t)) snapshots[t] = structuredClone(s);
     // a new game is hand-fired until the Ion Source is built: tap about 4 times a second
     if (s.channels.source === 0) { for (let k = 0; k < 4; k++) tapBunch(s, false); if (t % 2 === 0) decide(s, rate); }
-    if (t >= nextDecide) { decide(s, rate); nextDecide = t + 5; }
+    if (t >= nextDecide) { decide(s, rate); nextDecide = t + (FAST ? 12 : 5); }
     const r = step(s, 1);
     rate = rate * 0.9 + r.energy * 0.1;
     for (const e of r.events) {
@@ -146,18 +167,31 @@ export function simulate(opts: { active?: boolean; lock?: boolean; hours?: numbe
     for (const d of s.discovered) if (!seen.has(d)) {
       seen.add(d);
       found[d] = t;
+      lastFind = t;
       log.push(`${fmtTime(t).padStart(8)}  discovered ${d.padEnd(3)} energy/s ${fmtEnergy(rate)}`);
     }
-    if (CHECKPOINTS.includes(t)) {
+    if (CHECKPOINTS.includes(t) && !opts.quiet) {
       const m = computeMods(s); const c = colliderStats(s, m);
       log.push(`  @${fmtTime(t).padStart(7)}  income ${fmtEnergy(rate)}/s  total ${fmtEnergy(s.runEnergy)}  lv ${Object.entries(s.channels).filter(([, v]) => v).map(([k, v]) => k + v).join(' ')}  beam ${c.beam.toFixed(1)} lumi ${c.lumi.toFixed(1)} eff ${c.eff.toFixed(2)} res ${s.research.length}  [${s.slots.map((x) => x ? x.t.slice(0, 2) + x.l : '·').join(' ')}]`);
     }
-    if (!LOCK && t - lastReport >= (t < 600 ? 60 : 900)) {
+    if (!LOCK && !opts.quiet && t - lastReport >= (t < 600 ? 60 : 900)) {
       lastReport = t;
       const m = computeMods(s);
       log.push(`${fmtTime(t).padStart(8)}  rate ${fmtEnergy(rate)}/s  lv ${JSON.stringify(s.channels)}  slots ${s.slots.map((x) => x ? x.t.slice(0, 2) + x.l : '·').join(' ')}  data ${s.data.toFixed(0)} res ${s.research.length} dust≈${stardustGain(s, m)}`);
     }
-    if (canCollapse(s) && !collapsedAt && t >= (opts.collapseAfter ?? 2 * 3600)) {
+    if (opts.multi && canCollapse(s) && t % 30 === 0) {
+      const runT = s.time;
+      const g = stardustGain(s);
+      // a player collapses once progress stalls and the gain is a real step up
+      if (runT > 30 * 60 && t - lastFind > 20 * 60 && g >= Math.max(5, s.totalStardust * 0.6)) {
+        const got = collapse(s);
+        collapseInfo ??= { t, gain: got };
+        runs.push({ t, gain: got, len: runT, reached: s.discovered[s.discovered.length - 1] });
+        log.push(`${fmtTime(t).padStart(8)}  COLLAPSE #${s.collapses} after ${fmtTime(runT)} +${got} stardust (total ${s.totalStardust}) last found ${s.discovered[s.discovered.length - 1]}`);
+        spendStardust(s);
+      }
+    }
+    if (!opts.multi && canCollapse(s) && !collapsedAt && t >= (opts.collapseAfter ?? 2 * 3600)) {
       const g = collapse(s);
       collapsedAt = t;
       collapseInfo = { t, gain: g };
@@ -169,5 +203,5 @@ export function simulate(opts: { active?: boolean; lock?: boolean; hours?: numbe
       for (const d of s.discovered) seen.add(d);
     }
   }
-  return { log, found, collapse: collapseInfo, snapshots };
+  return { log, found, collapse: collapseInfo, snapshots, runs };
 }

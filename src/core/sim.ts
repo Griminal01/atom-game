@@ -1,5 +1,5 @@
 import { CHANNELS, CNO_C_TO_N, type ChannelId } from '../data/channels';
-import { ISOTOPES, type Iso } from '../data/isotopes';
+import { DECAYS, ISOTOPES, type Iso } from '../data/isotopes';
 import type { Mods } from './mods';
 import {
   DISCOVERIES, channelCapacity, channelUnlocked, colliderStats, computeMods, discoveryMult,
@@ -24,10 +24,12 @@ export interface TickResult {
   /** fraction of capacity actually used per channel (1 = not starved) */
   util: Partial<Record<ChannelId, number>>;
   events: SimEvent[];
+  /** energy released by radioactive decay this step (already included in `energy`) */
+  decay: number;
 }
 
 export function emptyResult(): TickResult {
-  return { energy: 0, data: 0, reactions: {}, util: {}, events: [] };
+  return { energy: 0, data: 0, reactions: {}, util: {}, events: [], decay: 0 };
 }
 
 /**
@@ -69,6 +71,24 @@ export function produce(s: GameState, dt: number, m: Mods, c: ColliderStats, out
   }
 }
 
+/** Radioactive stocks decay toward stability, releasing their decay energy. */
+export function decay(s: GameState, dt: number, m: Mods, out: TickResult): void {
+  const eMult = 1e6 * m.energy * discoveryMult(s);
+  for (const k of Object.keys(DECAYS) as Iso[]) {
+    const d = DECAYS[k]!;
+    const n = s.stocks[k] * (1 - Math.exp((-Math.LN2 * dt) / d.halfLife));
+    if (n <= 0) continue;
+    s.stocks[k] -= n;
+    addAtoms(s, d.into, n);
+    const e = n * d.q * eMult;
+    s.energy += e;
+    s.runEnergy += e;
+    s.lifetimeEnergy += e;
+    out.energy += e;
+    out.decay += e;
+  }
+}
+
 export function addAtoms(s: GameState, iso: Iso, amt: number): void {
   s.stocks[iso] += amt;
   // discovery counts the main isotope; D and ³He are tracked on their own
@@ -91,6 +111,7 @@ export function tick(s: GameState, dt: number, opts: TickOpts = {}): TickResult 
   const unlockedBefore = CHANNELS.filter((d) => channelUnlocked(s, d.id, m)).map((d) => d.id);
 
   produce(s, dt, m, c, out);
+  decay(s, dt, m, out);
 
   const dData = c.dataRate * dt;
   s.data += dData;
