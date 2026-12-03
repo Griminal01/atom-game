@@ -3,16 +3,17 @@
  * records when each element is discovered. Used by `npm run balance` and the
  * pacing test.
  */
-import { buyChannel, buyPerk, buyResearch, catchExotic, collapse, levelScientist, placeComponent, recruitScientist, resolveHoyle, upgradeComponent } from '../src/core/actions';
+import { buyAllResearch, buyChannel, buyPerk, buyRefinement, publishPaper, catchExotic, collapse, levelScientist, placeComponent, recruitScientist, resolveHoyle, upgradeComponent } from '../src/core/actions';
 import {
   ALL_CHANNEL_IDS, barrierOf, canCollapse, colliderStats, channelCost, channelUnlocked, computeMods, nextDiscovery, placeCost,
-  researchAvailable, stardustGain, upgradeCost,
+  paperCost, refineCost, refineUnlocked, researchFrontier, stardustGain, upgradeCost,
 } from '../src/core/rules';
+import { REFINEMENTS } from '../src/data/refinements';
 import { tick } from '../src/core/sim';
+import { step } from '../src/core/auto';
 import { newGame, type GameState } from '../src/core/state';
 import { COMPONENTS } from '../src/data/components';
 import { PERKS } from '../src/data/perks';
-import { RESEARCH } from '../src/data/research';
 import { SCIENTISTS } from '../src/data/scientists';
 import { fmtEnergy, fmtTime } from '../src/core/format';
 
@@ -45,7 +46,8 @@ function candidates(s: GameState): Action[] {
 
 function value(s: GameState, rate: number): number {
   const goal = nextDiscovery(s);
-  const left = RESEARCH.filter((r) => !s.research.includes(r.id)).reduce((a, r) => a + r.cost, 0);
+  // a player saves Data for the next few nodes in view, not the whole tree
+  const left = researchFrontier(s).slice(0, 4).reduce((a, r) => a + r.cost, 0);
   let v = s.runEnergy + Math.min(s.data, left) * Math.max(rate, 1e6) * 3;
   if (goal) v += ((s.made[goal.sym] ?? 0) / goal.threshold) * Math.max(rate, 1e6) * 1500;
   return v;
@@ -58,8 +60,17 @@ function project(s: GameState, rate: number): number {
 }
 
 function decide(s: GameState, rate: number): void {
-  // research & scientists: just buy whatever is affordable
-  for (const r of [...RESEARCH].sort((a, b) => a.cost - b.cost)) if (researchAvailable(s, r.id)) buyResearch(s, r.id);
+  // research: buy everything affordable; then, when the next node is far off, sink spare Data
+  buyAllResearch(s);
+  const next = researchFrontier(s)[0]?.cost ?? Infinity;
+  if (next > s.data * 4) {
+    for (let k = 0; k < 20; k++) {
+      if (paperCost(s.papers) <= s.data * 0.25) { publishPaper(s); continue; }
+      const r = [...REFINEMENTS].sort((a, b) => refineCost(s, a.id) - refineCost(s, b.id))[0];
+      if (refineUnlocked(s) && refineCost(s, r.id) <= s.data * 0.25) { buyRefinement(s, r.id); continue; }
+      break;
+    }
+  }
   for (const sc of SCIENTISTS) recruitScientist(s, sc.id);
   for (const sc of SCIENTISTS) levelScientist(s, sc.id);
 
@@ -124,7 +135,7 @@ export function simulate(opts: { active?: boolean; lock?: boolean; hours?: numbe
   for (let t = 0; t < T; t += 1) {
     if (opts.snapshotAt?.includes(t)) snapshots[t] = structuredClone(s);
     if (t >= nextDecide) { decide(s, rate); nextDecide = t + 5; }
-    const r = tick(s, 1);
+    const r = step(s, 1);
     rate = rate * 0.9 + r.energy * 0.1;
     for (const e of r.events) {
       if (active && e.k === 'exotic') catchExotic(s, e.kind);

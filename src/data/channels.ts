@@ -89,7 +89,7 @@ export const CHANNELS: ChannelDef[] = [
   {
     id: 'calpha', era: 'helium', name: 'Alpha Capture', eq: '¹²C + ⁴He → ¹⁶O + γ',
     inputs: { c12: 1, he4: 1 }, outputs: { o16: 1 }, q: 7.162, barrier: coulombBarrier(6, 12, 2, 4),
-    baseRate: 0.2, baseCost: 2e23, growth: 1.2, unlock: 'N', unlockText: 'Discover nitrogen',
+    baseRate: 0.2, baseCost: 1.5e24, growth: 1.2, unlock: 'N', unlockText: 'Discover nitrogen',
     fact: 'The ratio of carbon to oxygen in the universe hinges on this one reaction rate, still not measured precisely.',
     color: 0x9b8cff,
   },

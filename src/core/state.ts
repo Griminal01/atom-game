@@ -23,6 +23,10 @@ export interface Settings {
   haptics: boolean;
   quality: 'low' | 'med' | 'high';
   buyMode: 1 | 10 | 0; // 0 = max
+  /** automation switches; only matter once the matching research is owned */
+  autoBuy: boolean;
+  autoUpgrade: boolean;
+  autoResearch: boolean;
 }
 
 export interface GameState {
@@ -40,6 +44,12 @@ export interface GameState {
   slots: (Slot | null)[];
   data: number;
   research: string[];
+  /** repeatable research levels this run */
+  refine: Record<string, number>;
+  /** papers published, lifetime (never resets) */
+  papers: number;
+  /** sim time of the next automation pass */
+  autoAt: number;
   scientists: Record<string, number>;
   quarks: number;
   discovered: string[];
@@ -91,6 +101,9 @@ export function newGame(now = Date.now()): GameState {
     slots: freshSlots(),
     data: 0,
     research: [],
+    refine: {},
+    papers: 0,
+    autoAt: 0,
     scientists: {},
     quarks: 0,
     discovered: ['H'],
@@ -106,7 +119,7 @@ export function newGame(now = Date.now()): GameState {
     exoticAt: 150,
     rng: (now % 2147483646) + 1,
     lastSeen: now,
-    settings: { sound: true, music: true, haptics: true, quality: 'high', buyMode: 1 },
+    settings: { sound: true, music: true, haptics: true, quality: 'high', buyMode: 1, autoBuy: true, autoUpgrade: true, autoResearch: true },
     stats: { taps: 0, hoylePerfect: 0, exotics: 0, quenches: 0, reactions: 0 },
     seenIntro: false,
   };

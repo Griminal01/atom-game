@@ -12,7 +12,9 @@ import {
   MILESTONE_EVERY,
 } from './core/rules';
 import { applyOffline, type OfflineReport } from './core/save';
-import { tick, type ExoticKind, type SimEvent, type TickResult } from './core/sim';
+import { step, type AutoReport } from './core/auto';
+import { type ExoticKind, type SimEvent, type TickResult } from './core/sim';
+import { RESEARCH_BY_ID } from './data/research';
 import { newGame, type GameState } from './core/state';
 import { CHANNEL_BY_ID, CHANNELS, type ChannelId } from './data/channels';
 import type { CompType } from './data/components';
@@ -116,8 +118,9 @@ class Game {
     while (this.acc >= SIM_DT && steps < 20) {
       this.acc -= SIM_DT;
       steps++;
-      const res = tick(this.s, SIM_DT);
+      const res = step(this.s, SIM_DT);
       this.absorb(res);
+      if (res.auto) this.autoFeedback(res.auto);
     }
     this.s.lastSeen = Date.now();
     if (steps > 0) {
@@ -350,6 +353,45 @@ class Game {
     haptic.milestone();
     this.renderer.burstFx(0xc77dff);
     this.bump();
+  }
+
+  /** Buy every affordable research node, cheapest first. */
+  researchAll(): void {
+    const got = A.buyAllResearch(this.s);
+    if (!got.length) { synth.denied(); return; }
+    synth.chord([0, 4, 7, 12], 0.6, 0.07);
+    haptic.milestone();
+    this.renderer.burstFx(0xc77dff);
+    this.toast(`Researched ${got.length} node${got.length > 1 ? 's' : ''}`, got.map((id) => RESEARCH_BY_ID[id].name).slice(0, 4).join(', ') + (got.length > 4 ? '…' : ''), '#c77dff');
+    this.bump();
+  }
+
+  refine(id: string, count: number): void {
+    const n = A.buyRefinement(this.s, id, count);
+    if (!n) { synth.denied(); return; }
+    synth.buy();
+    haptic.buy();
+    this.bump();
+  }
+
+  publish(): void {
+    const title = A.publishPaper(this.s);
+    if (!title) { synth.denied(); return; }
+    synth.discovery();
+    haptic.milestone();
+    this.renderer.burstFx(0xffd43b);
+    this.toast('Paper published!', `“${title}” · +1 Quark, energy ×1.03 forever`, '#ffd43b');
+    this.bump();
+  }
+
+  private autoFeedback(r: AutoReport): void {
+    if (r.hoyle) {
+      this.renderer.burstFx(0x7cf2c8);
+      this.toasts.value = this.toasts.value.filter((t) => !t.text.startsWith('Hoyle'));
+      this.renderer.popup('LOCK-IN: GOOD', 0x7cf2c8, this.renderer.cx, this.renderer.cy, 16, 1.2);
+    }
+    for (const id of r.researched) this.toast(`Grant approved: ${RESEARCH_BY_ID[id].name}`, RESEARCH_BY_ID[id].desc, '#ff8cc6');
+    if (r.upgraded) for (let i = 0; i < Math.min(2, r.upgraded); i++) this.renderer.slotFx(Math.floor(Math.random() * this.s.slots.length), 0xff8cc6);
   }
 
   recruit(id: string): void {

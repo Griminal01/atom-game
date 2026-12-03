@@ -1,11 +1,12 @@
 import type { ChannelId } from '../data/channels';
 import { COMP_BY_ID, type CompType } from '../data/components';
 import { PERK_BY_ID } from '../data/perks';
+import { PAPER_TITLES } from '../data/refinements';
 import { RESEARCH_BY_ID } from '../data/research';
 import { SCIENTIST_BY_ID } from '../data/scientists';
 import {
   canCollapse, channelCost, channelUnlocked, computeMods, maxAffordable, placeCost,
-  researchAvailable, stardustGain, upgradeCost,
+  paperCost, refineCost, refineMaxAffordable, refineUnlocked, researchAvailable, researchFrontier, stardustGain, upgradeCost,
 } from './rules';
 import { burst, addAtoms, type ExoticKind, type TickResult } from './sim';
 import { freshChannels, freshSlots, freshStocks, type GameState } from './state';
@@ -65,6 +66,41 @@ export function buyResearch(s: GameState, id: string): boolean {
   return true;
 }
 
+/** Buy every affordable node, cheapest first, including ones the purchases open up. Returns ids bought. */
+export function buyAllResearch(s: GameState): string[] {
+  const got: string[] = [];
+  for (;;) {
+    const next = researchFrontier(s).find((r) => r.cost <= s.data);
+    if (!next) break;
+    buyResearch(s, next.id);
+    got.push(next.id);
+  }
+  return got;
+}
+
+/** Buy `count` levels of a refinement (0 = as many as affordable). Returns levels bought. */
+export function buyRefinement(s: GameState, id: string, count = 1): number {
+  if (!refineUnlocked(s)) return 0;
+  const n = count === 0 ? refineMaxAffordable(s, id) : count;
+  if (n <= 0) return 0;
+  const cost = refineCost(s, id, n);
+  if (cost > s.data) return 0;
+  s.data -= cost;
+  s.refine[id] = (s.refine[id] ?? 0) + n;
+  return n;
+}
+
+/** Publish a paper: Data → +1 Quark and a permanent energy bonus. Returns the title, or null. */
+export function publishPaper(s: GameState): string | null {
+  const cost = paperCost(s.papers);
+  if (s.data < cost) return null;
+  s.data -= cost;
+  const title = PAPER_TITLES[s.papers % PAPER_TITLES.length];
+  s.papers += 1;
+  s.quarks += 1;
+  return title;
+}
+
 export function recruitScientist(s: GameState, id: string): boolean {
   const sc = SCIENTIST_BY_ID[id];
   if (!sc || (s.scientists[id] ?? 0) > 0 || s.quarks < sc.recruitQuarks) return false;
@@ -110,6 +146,8 @@ export function collapse(s: GameState): number {
   s.channels = freshChannels();
   s.slots = freshSlots();
   s.research = [];
+  s.refine = {};
+  s.autoAt = 0;
   s.data = 0;
   s.buffs = [];
   s.combo = 0;

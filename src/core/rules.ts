@@ -1,7 +1,8 @@
 import { CHANNELS, CHANNEL_BY_ID, type ChannelId } from '../data/channels';
 import { BASE_COOLING, COMP_BY_ID, IP_SLOT, type CompType } from '../data/components';
 import { PERKS } from '../data/perks';
-import { RESEARCH_BY_ID } from '../data/research';
+import { PAPER_ENERGY, REFINEMENTS, REFINE_UNLOCK, paperCost } from '../data/refinements';
+import { RESEARCH, RESEARCH_BY_ID } from '../data/research';
 import { SCIENTISTS } from '../data/scientists';
 import { baseMods, type Mods } from './mods';
 import type { GameState } from './state';
@@ -47,6 +48,11 @@ export function discoveryMult(s: GameState): number {
 export function computeMods(s: GameState): Mods {
   const m = baseMods();
   for (const id of s.research) RESEARCH_BY_ID[id]?.apply(m);
+  for (const r of REFINEMENTS) {
+    const l = s.refine[r.id] ?? 0;
+    if (l > 0) r.apply(m, l);
+  }
+  if (s.papers > 0) m.energy *= Math.pow(PAPER_ENERGY, s.papers);
   for (const sc of SCIENTISTS) {
     const l = s.scientists[sc.id] ?? 0;
     if (l > 0) sc.apply(m, l);
@@ -105,11 +111,11 @@ export function colliderStats(s: GameState, m: Mods): ColliderStats {
     let bonus = 1;
     for (const o of nb) {
       if (!o || o.q > s.time) continue;
-      if (o.t === 'cryo' && sl.t !== 'cryo') bonus *= 1.25;
-      if (sl.t === 'quad' && o.t === 'dipole') bonus *= 1.5;
-      if (sl.t === 'rf' && o.t === 'rf') bonus *= 1.2;
+      if (o.t === 'cryo' && sl.t !== 'cryo') bonus *= 1 + 0.25 * m.adjacency;
+      if (sl.t === 'quad' && o.t === 'dipole') bonus *= 1 + 0.5 * m.adjacency;
+      if (sl.t === 'rf' && o.t === 'rf') bonus *= 1 + 0.2 * m.adjacency;
     }
-    if (sl.t === 'detector' && i === IP_SLOT) bonus *= 2;
+    if (sl.t === 'detector' && i === IP_SLOT) bonus *= m.ipBonus;
     const def = COMP_BY_ID[sl.t];
     const out = active ? def.base * power(sl.l) * bonus * typeMult(sl.t, m) : 0;
     const h = active ? def.heat * sl.l : 0;
@@ -218,20 +224,57 @@ export function maxAffordable(s: GameState, id: ChannelId, m: Mods): number {
 
 // ---------- collider costs ----------
 
-export function placeCost(s: GameState, t: CompType): number {
+export function placeCost(s: GameState, t: CompType, m = computeMods(s)): number {
   const def = COMP_BY_ID[t];
   const count = s.slots.filter((x) => x && x.t === t).length;
-  return def.placeBase * Math.pow(def.placeGrowth, count);
+  return def.placeBase * Math.pow(def.placeGrowth, count) * m.compDiscount;
 }
 
-export function upgradeCost(s: GameState, slot: number): number {
+export function upgradeCost(s: GameState, slot: number, m = computeMods(s)): number {
   const sl = s.slots[slot];
   if (!sl) return Infinity;
   const def = COMP_BY_ID[sl.t];
-  return def.upBase * Math.pow(def.upGrowth, sl.l);
+  return def.upBase * Math.pow(def.upGrowth, sl.l) * m.compDiscount;
 }
 
 // ---------- research / scientists / perks ----------
+
+/** Cheapest-first list of tree nodes that can be bought right now (ignoring Data). */
+export function researchFrontier(s: GameState): typeof RESEARCH {
+  return RESEARCH.filter((r) => researchAvailable(s, r.id)).sort((a, b) => a.cost - b.cost);
+}
+
+/** How many nodes "Buy all" would get, buying cheapest-first as new ones open. */
+export function buyAllPreview(s: GameState): { count: number; cost: number } {
+  const owned = new Set(s.research);
+  let data = s.data, count = 0, cost = 0;
+  for (;;) {
+    const next = RESEARCH.filter((r) => !owned.has(r.id) && r.req.every((q) => owned.has(q)) && r.cost <= data)
+      .sort((a, b) => a.cost - b.cost)[0];
+    if (!next) break;
+    owned.add(next.id); data -= next.cost; cost += next.cost; count++;
+  }
+  return { count, cost };
+}
+
+export function refineUnlocked(s: GameState): boolean {
+  return s.research.length >= REFINE_UNLOCK;
+}
+
+export function refineCost(s: GameState, id: string, count = 1): number {
+  const r = REFINEMENTS.find((x) => x.id === id)!;
+  const first = r.base * Math.pow(r.growth, s.refine[id] ?? 0);
+  return count === 1 ? first : (first * (Math.pow(r.growth, count) - 1)) / (r.growth - 1);
+}
+
+export function refineMaxAffordable(s: GameState, id: string): number {
+  const r = REFINEMENTS.find((x) => x.id === id)!;
+  const first = refineCost(s, id);
+  if (s.data < first) return 0;
+  return Math.floor(Math.log(1 + (s.data * (r.growth - 1)) / first) / Math.log(r.growth));
+}
+
+export { paperCost };
 
 export function researchAvailable(s: GameState, id: string): boolean {
   const r = RESEARCH_BY_ID[id];
@@ -242,9 +285,12 @@ export function researchAvailable(s: GameState, id: string): boolean {
 
 export const COLLAPSE_BASE = 1e21;
 
+export const STARDUST_K = 0.9;
+
 export function stardustGain(s: GameState, m = computeMods(s)): number {
   if (s.runEnergy < COLLAPSE_BASE) return 0;
-  return Math.floor(Math.pow(s.runEnergy / COLLAPSE_BASE, 0.3) * 3 * m.stardust);
+  // coefficient tuned so a ~2 h first run yields a few dozen Stardust
+  return Math.floor(Math.pow(s.runEnergy / COLLAPSE_BASE, 0.3) * STARDUST_K * m.stardust);
 }
 
 /** Element that must be discovered before the first prestige layer opens. */

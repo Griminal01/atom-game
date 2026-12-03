@@ -1,6 +1,7 @@
 import LZString from 'lz-string';
 import { computeMods } from './rules';
-import { emptyResult, tick, type TickResult } from './sim';
+import { step } from './auto';
+import { emptyResult, type TickResult } from './sim';
 import { newGame, SAVE_VERSION, type GameState } from './state';
 
 export function serialize(s: GameState): string {
@@ -35,6 +36,7 @@ export function migrate(raw: Partial<GameState>): GameState {
   s.settings = { ...fresh.settings, ...raw.settings };
   s.stats = { ...fresh.stats, ...raw.stats };
   s.made = { ...raw.made };
+  s.refine = { ...raw.refine };
   // rings can grow between versions: pad with empty slots, never drop built ones
   s.slots = [...(raw.slots ?? fresh.slots)];
   while (s.slots.length < fresh.slots.length) s.slots.push(null);
@@ -59,7 +61,7 @@ export function applyOffline(s: GameState, now = Date.now()): OfflineReport | nu
   const dt = seconds / steps;
   const total = emptyResult();
   for (let i = 0; i < steps; i++) {
-    const r = tick(s, dt, { offline: true });
+    const r = step(s, dt, { offline: true });
     total.energy += r.energy;
     total.data += r.data;
     for (const k in r.reactions) {

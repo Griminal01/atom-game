@@ -25,6 +25,13 @@ export interface Mods {
   exoticFreq: number;
   spallation: boolean;
   costDiscount: number; // multiplier on channel costs
+  compDiscount: number; // multiplier on component place/upgrade costs
+  adjacency: number; // scales the bonus part of neighbour bonuses (1.25 → 1 + 0.25·adjacency)
+  ipBonus: number; // detector-at-IP multiplier
+  autoBuy: boolean; // PLC Sequencer: buys reaction levels
+  autoUpgrade: boolean; // PID Autotune: upgrades components, holding heat under 95%
+  autoResearch: boolean; // Grant Committee: buys affordable research
+  autoHoyle: boolean; // Resonance Lock-in: missed Hoyle windows resolve as Good
 }
 
 export function baseMods(): Mods {
@@ -44,5 +51,12 @@ export function baseMods(): Mods {
     exoticFreq: 1,
     spallation: false,
     costDiscount: 1,
+    compDiscount: 1,
+    adjacency: 1,
+    ipBonus: 2,
+    autoBuy: false,
+    autoUpgrade: false,
+    autoResearch: false,
+    autoHoyle: false,
   };
 }
