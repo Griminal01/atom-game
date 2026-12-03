@@ -69,7 +69,7 @@ export interface RingDef {
 
 export const RINGS: RingDef[] = [
   { id: 'booster', name: 'Booster', start: 0, n: 12, costMult: 1, blurb: 'Your first ring. Sets the injection energy.' },
-  { id: 'synch', name: 'Synchrotron', start: 12, n: 16, costMult: 1e9, blurb: 'Takes the Booster\'s beam and multiplies it. Its quadrupoles multiply luminosity.' },
+  { id: 'synch', name: 'Synchrotron', start: 12, n: 16, costMult: 1e18, blurb: 'Takes the Booster\'s beam and multiplies it. Its quadrupoles multiply luminosity.' },
 ];
 
 /** Slots across every ring. */

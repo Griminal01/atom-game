@@ -173,7 +173,8 @@ export function colliderStats(s: GameState, m: Mods): ColliderStats {
   const eff = ratio > 1 ? 1 / ratio : 1;
   const b = rs[0];
   // the Synchrotron multiplies the injected beam by its own (weaker of bend/accel) gain
-  const boost = s.rings > 1 ? 1 + Math.min(rs[1].bend, rs[1].accel) : 1;
+  // the Synchrotron multiplies the Booster's beam, with diminishing returns: ×4 at 50, ×12 at 1000
+  const boost = s.rings > 1 ? Math.pow(1 + Math.min(rs[1].bend, rs[1].accel), SYNCH_EXP) : 1;
   const beam = Math.min(b.bend, b.accel) * boost;
   const lumi = rs.slice(0, s.rings).reduce((a, r) => a * (1 + r.quad), 1);
   return { bend: b.bend, accel: b.accel, boost, rings: rs, beam, lumi, heat, cooling, ratio, eff, dataRate: data, slots };
@@ -206,10 +207,20 @@ export function barrierOf(id: ChannelId, m: Mods): number {
 }
 
 /** Cross-section grows with beam energy above the barrier (Gamow-style). */
+/** Beam/barrier ratio where the cross-section stops growing as √ratio, and the slower growth past it. */
+export const XS_KNEE = 1e4;
+export const XS_TAIL = 0.08;
+
+/** How strongly Synchrotron strength turns into beam energy. */
+export const SYNCH_EXP = 0.36;
+
 export function crossSection(beam: number, barrier: number): number {
   if (barrier <= 0) return 1;
   if (beam < barrier) return 0;
-  return Math.pow(beam / barrier, 0.5);
+  const r = beam / barrier;
+  // well above the barrier the cross-section levels off: more beam stops buying much more fusion
+  if (r <= XS_KNEE) return Math.sqrt(r);
+  return Math.sqrt(XS_KNEE) * Math.pow(r / XS_KNEE, XS_TAIL);
 }
 
 /** ×2 output every 25 levels. */
@@ -247,6 +258,7 @@ export function channelCapacity(s: GameState, id: ChannelId, m: Mods, c: Collide
     const cat = s.stocks.c12 + s.stocks.n14 + s.stocks.o16;
     rate *= Math.log10(1 + cat / 20);
   }
+  if (id === 'spall') rate *= Math.log10(1 + s.stocks.o16 / 20); // thicker target, more hits
   return rate;
 }
 
@@ -346,14 +358,21 @@ export function researchAvailable(s: GameState, id: string): boolean {
 /** Chandrasekhar limit, solar masses. */
 export const CHANDRA = 1.44;
 /** Iron-group atoms per in-game solar mass of core (a game scale, tuned for pacing). */
-export const CORE_ATOMS_PER_MSUN = 5e4;
+/** Iron-group atoms that make a Chandrasekhar-mass core. Mass grows with each order of magnitude. */
+export const CORE_LIMIT_ATOMS = 1e14;
 /** Share of gross income photodisintegration eats at the limit, and past it. */
 export const PHOTO_AT_LIMIT = 0.6;
 export const PHOTO_PAST_LIMIT = 0.9;
 
 /** Iron core mass in solar masses: everything that has climbed to the top of the ladder. */
+/** Iron-group atoms for a core of `msun` solar masses (inverse of coreMass). */
+export function coreAtoms(msun: number): number {
+  return Math.pow(1 + CORE_LIMIT_ATOMS, msun / CHANDRA) - 1;
+}
+
 export function coreMass(s: GameState): number {
-  return (s.stocks.ni56 + s.stocks.co56 + s.stocks.fe56) / CORE_ATOMS_PER_MSUN;
+  const n = s.stocks.ni56 + s.stocks.co56 + s.stocks.fe56;
+  return (CHANDRA * Math.log10(1 + n)) / Math.log10(1 + CORE_LIMIT_ATOMS);
 }
 
 /** Share of energy output lost to iron photodisintegration (⁵⁶Fe + γ → 13α + 4n, −124 MeV). */
@@ -374,11 +393,17 @@ export function coreBonus(s: GameState, m = computeMods(s)): number {
 export const COLLAPSE_BASE = 1e21;
 
 export const STARDUST_K = 0.9;
+/** past this many orders of magnitude above the base, Stardust grows ever more slowly */
+export const STARDUST_KNEE = 8;
+export const STARDUST_SOFT = 4;
 
 export function stardustGain(s: GameState, m = computeMods(s)): number {
   if (s.runEnergy < COLLAPSE_BASE) return 0;
   // coefficient tuned so a ~2 h first run yields a few dozen Stardust
-  return Math.floor(Math.pow(s.runEnergy / COLLAPSE_BASE, 0.3) * STARDUST_K * m.stardust * coreBonus(s, m));
+  // ratio^0.3 for the first few orders of magnitude, softening as runs climb dozens of orders higher
+  let L = Math.log10(s.runEnergy / COLLAPSE_BASE);
+  if (L > STARDUST_KNEE) L = STARDUST_KNEE + STARDUST_SOFT * Math.log1p((L - STARDUST_KNEE) / STARDUST_SOFT);
+  return Math.floor(Math.pow(10, 0.3 * L) * STARDUST_K * m.stardust * coreBonus(s, m));
 }
 
 /** Element that must be discovered before the first prestige layer opens. */

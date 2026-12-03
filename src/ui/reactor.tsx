@@ -1,4 +1,5 @@
 import { fmtEnergy, fmtMeV, fmtNum } from '../core/format';
+import { SIDE_SHARE } from '../core/sim';
 import {
   barrierOf, beamCurrent, channelCapacity, channelCost, CHANDRA, coreBonus, coreMass, photoShare, colliderStats, computeMods, discoveryMult, maxAffordable,
   MILESTONE_EVERY, nextMilestone,
@@ -213,7 +214,10 @@ function ChannelCard({ def, nudge }: { def: ChannelDef; nudge?: boolean }) {
           </div>
         )}
         {blocked && <div class="warn bad">Beam {c.beam.toFixed(2)} MeV &lt; {barrier.toFixed(2)} MeV barrier: upgrade the collider</div>}
-        {starved && <div class="warn">Input-starved ({Math.round((util ?? 0) * 100)}%): needs more {starvedOf}</div>}
+        {starved && <div class="warn">{def.side
+          ? <>Side branch ({Math.round((util ?? 0) * 100)}%): lives on a minor isotope, so it takes at most {Math.round(SIDE_SHARE * 100)}% of the {starvedOf}</>
+          : <>Input-starved ({Math.round((util ?? 0) * 100)}%): needs more {starvedOf}</>}</div>}
+        {def.id === 'spall' && lvl > 0 && s.stocks.o16 < 1 && <div class="warn">No target: make some ¹⁶O with Alpha Capture</div>}
         {def.q < 0 && lvl > 0 && <div class="warn">Endothermic: costs {fmtMeV(-def.q)} per reaction</div>}
         <div class="mile-row">
           <div class="mile"><i style={{ width: `${mileP * 100}%` }} /></div>

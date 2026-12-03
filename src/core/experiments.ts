@@ -70,7 +70,7 @@ export const EXPERIMENTS: ExperimentDef[] = [
   {
     id: 'odd', name: 'Odd One Out', req: 'Al',
     rules: 'Even-Z burning (the alpha ladder) ×0.05.',
-    goal: { k: 'energy', v: 1e32 },
+    goal: { k: 'energy', v: 1e40 },
     apply: (m) => { for (const c of EVEN_BURN) m.channel[c] *= 0.05; },
     reward: 'Odd-Z branches ×2', rewardApply: (m) => { for (const c of ODD_BURN) m.channel[c] *= 2; },
   },

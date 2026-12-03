@@ -24,11 +24,11 @@ export interface PerkDef {
 }
 
 export const PERKS: PerkDef[] = [
-  { id: 'core', name: 'Core Pressure', star: 'Sirius', x: 0.5, y: 0.25, links: [], max: 25,
+  { id: 'core', name: 'Core Pressure', star: 'Sirius', x: 0.5, y: 0.25, links: [], max: 40,
     cost: (l) => Math.ceil(2 * Math.pow(1.5, l)),
     desc: (l) => `All reactions ×${Math.pow(1.2, l).toFixed(2)} → ×${Math.pow(1.2, l + 1).toFixed(2)}`,
     apply: (m, l) => { m.allRate *= Math.pow(1.2, l); } },
-  { id: 'wind', name: 'Stellar Wind', star: 'Rigel', x: 0.22, y: 0.14, links: ['core'], max: 20,
+  { id: 'wind', name: 'Stellar Wind', star: 'Rigel', x: 0.22, y: 0.14, links: ['core'], max: 30,
     cost: (l) => Math.ceil(2 * Math.pow(1.6, l)),
     desc: (l) => `Ion Source beam current ×${Math.pow(1.25, l).toFixed(2)} → ×${Math.pow(1.25, l + 1).toFixed(2)}`,
     apply: (m, l) => { m.channel.source *= Math.pow(1.25, l); } },
@@ -65,11 +65,11 @@ export const PERKS: PerkDef[] = [
     desc: (l) => `Dipoles & RF ×${(1 + 0.3 * l).toFixed(1)} → ×${(1 + 0.3 * (l + 1)).toFixed(1)}`,
     apply: (m, l) => { m.dipole *= 1 + 0.3 * l; m.rf *= 1 + 0.3 * l; } },
   // ---------------------------------------------------------------- southern sky (Phase 2)
-  { id: 'burn', name: 'Shell Burning', star: 'Canopus', x: 0.2, y: 0.62, links: ['massive'], max: 25,
+  { id: 'burn', name: 'Shell Burning', star: 'Canopus', x: 0.2, y: 0.62, links: ['massive'], max: 40,
     cost: (l) => Math.ceil(10 * Math.pow(1.5, l)),
     desc: (l) => `Alpha-ladder burning ×${Math.pow(1.3, l).toFixed(2)} → ×${Math.pow(1.3, l + 1).toFixed(2)}`,
     apply: (m, l) => { for (const c of EVEN) m.channel[c] *= Math.pow(1.3, l); } },
-  { id: 'odd', name: 'Odd Branches', star: 'Arcturus', x: 0.8, y: 0.62, links: ['massive'], max: 20,
+  { id: 'odd', name: 'Odd Branches', star: 'Arcturus', x: 0.8, y: 0.62, links: ['massive'], max: 30,
     cost: (l) => Math.ceil(10 * Math.pow(1.55, l)),
     desc: (l) => `Odd-Z side branches (F, Na, Al, P, Cl, K, Sc, V, Mn) ×${Math.pow(1.4, l).toFixed(2)} → ×${Math.pow(1.4, l + 1).toFixed(2)}`,
     apply: (m, l) => { for (const c of ODD) m.channel[c] *= Math.pow(1.4, l); } },
@@ -91,8 +91,8 @@ export const PERKS: PerkDef[] = [
     apply: (m, l) => { m.coreBonus += l; } },
   { id: 'nova', name: 'Stardust Nova', star: 'Aldebaran', x: 0.5, y: 0.94, links: ['heart', 'lumin', 'glow'], max: 15,
     cost: (l) => Math.ceil(40 * Math.pow(1.8, l)),
-    desc: (l) => `Stardust gain ×${Math.pow(1.4, l).toFixed(2)} → ×${Math.pow(1.4, l + 1).toFixed(2)}`,
-    apply: (m, l) => { m.stardust *= Math.pow(1.4, l); } },
+    desc: (l) => `Stardust gain ×${(1 + 0.3 * l).toFixed(1)} → ×${(1 + 0.3 * (l + 1)).toFixed(1)}`,
+    apply: (m, l) => { m.stardust *= 1 + 0.3 * l; } },
 ];
 
 function startEnergy(l: number): number {

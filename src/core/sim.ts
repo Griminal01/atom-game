@@ -18,6 +18,9 @@ export type SimEvent =
 /** Discovering this element builds the second ring. */
 export const RING2_AT = 'Ne';
 
+/** Most a side branch may take of a contested input per step: it lives on a minor isotope. */
+export const SIDE_SHARE = 0.15;
+
 export type ExoticKind = 'higgs' | 'muon' | 'pentaquark' | 'tetraquark' | 'darkmatter';
 
 export interface TickResult {
@@ -40,21 +43,46 @@ export function emptyResult(): TickResult {
 
 /**
  * Run every reaction channel for dt seconds. Channels run in chain order, each
- * limited by the stock of its inputs, so starving a step starves the ones after it.
+ * limited by the stock of its inputs. Reactions that want the same isotope share
+ * it in proportion to demand; side branches get at most SIDE_SHARE of it.
  */
 export function produce(s: GameState, dt: number, m: Mods, c: ColliderStats, out: TickResult, mult = 1, manual = false): void {
   const eMult = 1e6 * m.energy * discoveryMult(s);
-  for (const def of CHANNELS) {
-    if (def.id === 'source') continue;
-    const cap = channelCapacity(s, def.id, m, c, manual) * dt * mult;
-    if (cap <= 0) continue;
+  // capacity and outstanding demand per input, so a contested isotope is shared fairly
+  // instead of going to whichever reaction happens to run first
+  const caps: number[] = [];
+  const remMain: Partial<Record<Iso, number>> = {};
+  const remSide: Partial<Record<Iso, number>> = {};
+  CHANNELS.forEach((def, i) => {
+    const cap = def.id === 'source' ? 0 : channelCapacity(s, def.id, m, c, manual) * dt * mult;
+    caps[i] = cap;
+    if (cap <= 0) return;
+    const rem = def.side ? remSide : remMain;
+    for (const k in def.inputs) rem[k as Iso] = (rem[k as Iso] ?? 0) + cap * def.inputs[k as Iso]!;
+  });
+  CHANNELS.forEach((def, i) => {
+    const cap = caps[i];
+    if (cap <= 0) return;
     let n = cap;
     for (const k in def.inputs) {
-      const need = def.inputs[k as Iso]!;
-      n = Math.min(n, s.stocks[k as Iso] / need);
+      const iso = k as Iso;
+      const need = def.inputs[iso]!;
+      const want = cap * need;
+      const stock = s.stocks[iso];
+      const main = remMain[iso] ?? 0;
+      const side = remSide[iso] ?? 0;
+      const sideCap = Math.min(side, SIDE_SHARE * stock);
+      const denom = main + sideCap;
+      const mine = def.side ? want * (side > 0 ? sideCap / side : 1) : want;
+      const allow = denom > stock ? (mine * stock) / denom : mine;
+      n = Math.min(n, allow / need);
+    }
+    for (const k in def.inputs) {
+      const rem = def.side ? remSide : remMain;
+      rem[k as Iso]! -= cap * def.inputs[k as Iso]!;
     }
     if (def.q < 0) n = Math.min(n, s.energy / (-def.q * eMult));
-    if (n <= 0) { out.util[def.id] = 0; continue; }
+    if (n <= 0) { out.util[def.id] = 0; return; }
     for (const k in def.inputs) s.stocks[k as Iso] -= def.inputs[k as Iso]! * n;
     for (const k in def.outputs) {
       const iso = k as Iso;
@@ -74,7 +102,7 @@ export function produce(s: GameState, dt: number, m: Mods, c: ColliderStats, out
     out.reactions[def.id] = (out.reactions[def.id] ?? 0) + n;
     out.util[def.id] = n / cap;
     s.stats.reactions += n;
-  }
+  });
 }
 
 /** Radioactive stocks decay toward stability, releasing their decay energy. */

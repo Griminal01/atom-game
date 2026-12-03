@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buyPerk } from '../src/core/actions';
-import { CHANDRA, CORE_ATOMS_PER_MSUN, channelUnlocked, colliderStats, computeMods, coreBonus, nextDiscovery, photoShare, placeCost } from '../src/core/rules';
+import { CHANDRA, coreAtoms, channelUnlocked, colliderStats, computeMods, coreBonus, nextDiscovery, photoShare, placeCost } from '../src/core/rules';
 import { migrate } from '../src/core/save';
 import { newGame } from '../src/core/state';
 import { tick } from '../src/core/sim';
@@ -30,7 +30,8 @@ describe('stellar burning', () => {
     let e = 0;
     for (let i = 0; i < 4000; i++) e += tick(s, 1, { offline: true }).decay;
     expect(s.stocks.ni56).toBeLessThan(1);
-    expect(s.stocks.fe56).toBeGreaterThan(990);
+    // a little iron may be shattered back into 13 ⁴He each by photodisintegration
+    expect(s.stocks.fe56 + s.stocks.he4 / 13).toBeGreaterThan(990);
     expect(s.made.Co).toBeGreaterThan(990);
     expect(e).toBeGreaterThan(0);
   });
@@ -46,7 +47,7 @@ describe('the Synchrotron', () => {
     s.slots[12 + 8] = { t: 'rf', l: 10, q: 0 };
     expect(colliderStats(s, m).beam).toBe(before); // not built yet
     s.rings = 2;
-    expect(colliderStats(s, m).beam).toBeGreaterThan(before * 3);
+    expect(colliderStats(s, m).beam).toBeGreaterThan(before * 1.5);
     expect(placeCost(s, 'dipole', m, 1)).toBeGreaterThan(placeCost(s, 'dipole', m, 0) * 1e8);
   });
 
@@ -63,9 +64,9 @@ describe('the Iron Wall', () => {
     const s = newGame(0);
     const m = computeMods(s);
     expect(photoShare(s, m)).toBe(0);
-    s.stocks.fe56 = CHANDRA * CORE_ATOMS_PER_MSUN * 0.5;
+    s.stocks.fe56 = coreAtoms(CHANDRA * 0.5);
     const half = photoShare(s, m);
-    s.stocks.fe56 = CHANDRA * CORE_ATOMS_PER_MSUN;
+    s.stocks.fe56 = coreAtoms(CHANDRA);
     expect(photoShare(s, m)).toBeGreaterThan(half);
     expect(coreBonus(s)).toBeCloseTo(3);
   });
@@ -73,7 +74,7 @@ describe('the Iron Wall', () => {
   it('photodisintegration costs energy and turns iron back into helium', () => {
     const s = newGame(0);
     s.channels.source = 10;
-    s.stocks.fe56 = CHANDRA * CORE_ATOMS_PER_MSUN;
+    s.stocks.fe56 = coreAtoms(CHANDRA);
     const he = s.stocks.he4;
     const r = tick(s, 1);
     expect(r.photo).toBeGreaterThan(0);
@@ -101,7 +102,7 @@ describe('scientists and the southern sky', () => {
     expect(buyPerk(s, 'wd')).toBe(true);
     expect(computeMods(s).photo).toBeLessThan(before.photo);
     expect(buyPerk(s, 'heart')).toBe(true);
-    s.stocks.fe56 = CHANDRA * CORE_ATOMS_PER_MSUN;
+    s.stocks.fe56 = coreAtoms(CHANDRA);
     expect(coreBonus(s)).toBeCloseTo(4);
   });
 });

@@ -25,6 +25,8 @@ let LOCK = false;
 let FAST = false;
 const CHECKPOINTS = [60, 120, 300, 600, 1200, 1800, 2700, 3600, 5400, 7200, 7800, 9000, 10800, 12600, 14400];
 let STEP = 3;
+const TRACE_FROM = Number(process.env.TRACE_FROM ?? -1);
+const MAX_COLLAPSES = Number(process.env.MAX_COLLAPSES ?? Infinity);
 
 function candidates(s: GameState): Action[] {
   const m = computeMods(s);
@@ -40,7 +42,7 @@ function candidates(s: GameState): Action[] {
   const empty = s.slots.map((sl, i) => (sl || ringOf(i) >= s.rings ? -1 : i)).filter((i) => i >= 0);
   // a couple of empty slots per ring is plenty to judge a placement: the rest are the same choice
   const perRing = new Map<number, number[]>();
-  for (const i of empty) { const r = ringOf(i); const l = perRing.get(r) ?? []; if (l.length < (FAST ? 2 : 4)) l.push(i); perRing.set(r, l); }
+  for (const i of empty) { const r = ringOf(i); const l = perRing.get(r) ?? []; if (!FAST || l.length < 2) l.push(i); perRing.set(r, l); }
   const picks = [...perRing.values()].flat();
   for (const c of COMPONENTS) {
     for (const i of picks) {
@@ -183,11 +185,15 @@ export function simulate(opts: { active?: boolean; lock?: boolean; hours?: numbe
       const m = computeMods(s);
       log.push(`${fmtTime(t).padStart(8)}  rate ${fmtEnergy(rate)}/s  lv ${JSON.stringify(s.channels)}  slots ${s.slots.map((x) => x ? x.t.slice(0, 2) + x.l : '·').join(' ')}  data ${s.data.toFixed(0)} res ${s.research.length} dust≈${stardustGain(s, m)}`);
     }
+    if (TRACE_FROM >= 0 && t >= TRACE_FROM && t % 60 === 0) {
+      const m = computeMods(s); const c = colliderStats(s, m);
+      log.push(`TRACE ${fmtTime(t).padStart(8)} run ${fmtTime(s.time)} inc ${rate.toExponential(1)} pp ${s.channels.pp} src ${s.channels.source} beam ${c.beam.toExponential(1)} boost ${c.boost.toFixed(1)} lumi ${c.lumi.toExponential(1)} allRate ${m.allRate.toExponential(1)} energyM ${m.energy.toExponential(1)} res ${s.research.length} ref ${JSON.stringify(s.refine)} papers ${s.papers}`);
+    }
     if (opts.multi && canCollapse(s) && t % 30 === 0) {
       const runT = s.time;
       const g = stardustGain(s);
       // a player collapses once progress stalls and the gain is a real step up
-      if (runT > 30 * 60 && t - lastFind > 20 * 60 && g >= Math.max(5, s.totalStardust * 0.6)) {
+      if (s.collapses < MAX_COLLAPSES && runT > 30 * 60 && t - lastFind > 20 * 60 && g >= Math.max(5, s.totalStardust * 0.6)) {
         const got = collapse(s);
         collapseInfo ??= { t, gain: got };
         runs.push({ t, gain: got, len: runT, reached: s.discovered[s.discovered.length - 1] });
