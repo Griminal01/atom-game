@@ -83,8 +83,8 @@ export const SCIENTISTS: ScientistDef[] = [
     bio: 'Worked out on a ship to England, aged 19, that no white dwarf can be heavier than about 1.44 Suns. Ridiculed by Eddington; vindicated by the Nobel Prize in 1983.',
     color: '#e76f51', initials: 'SC', recruitQuarks: 40, unlock: 'Ca',
     levelCost: (l) => 3000 * Math.pow(3, l),
-    perk: (l) => `Photodisintegration −${Math.round((1 - Math.pow(0.9, l)) * 100)}%, Stardust ×${(1 + 0.1 * l).toFixed(1)}`,
-    apply: (m, l) => { m.photo *= Math.pow(0.9, l); m.stardust *= 1 + 0.1 * l; },
+    perk: (l) => `Photodisintegration −${Math.round((1 - 1 / (1 + 0.08 * l)) * 100)}%, Stardust ×${(1 + 0.1 * l).toFixed(1)}`,
+    apply: (m, l) => { m.photo /= 1 + 0.08 * l; m.stardust *= 1 + 0.1 * l; },
   },
 ];
 

@@ -176,7 +176,9 @@ export function colliderStats(s: GameState, m: Mods): ColliderStats {
   // the Synchrotron multiplies the Booster's beam, with diminishing returns: ×4 at 50, ×12 at 1000
   const boost = s.rings > 1 ? Math.pow(1 + Math.min(rs[1].bend, rs[1].accel), SYNCH_EXP) : 1;
   const beam = Math.min(b.bend, b.accel) * boost;
-  const lumi = rs.slice(0, s.rings).reduce((a, r) => a * (1 + r.quad), 1);
+  const rawLumi = rs.slice(0, s.rings).reduce((a, r) => a * (1 + r.quad), 1);
+  // past the knee, focusing harder squeezes out less and less extra luminosity
+  const lumi = rawLumi <= LUMI_KNEE ? rawLumi : LUMI_KNEE * Math.pow(rawLumi / LUMI_KNEE, LUMI_TAIL);
   return { bend: b.bend, accel: b.accel, boost, rings: rs, beam, lumi, heat, cooling, ratio, eff, dataRate: data, slots };
 }
 
@@ -210,6 +212,10 @@ export function barrierOf(id: ChannelId, m: Mods): number {
 /** Beam/barrier ratio where the cross-section stops growing as √ratio, and the slower growth past it. */
 export const XS_KNEE = 1e4;
 export const XS_TAIL = 0.08;
+
+/** Luminosity where quadrupole focusing starts to saturate, and the slower growth past it. */
+export const LUMI_KNEE = 1e3;
+export const LUMI_TAIL = 0.3;
 
 /** How strongly Synchrotron strength turns into beam energy. */
 export const SYNCH_EXP = 0.36;
@@ -359,12 +365,14 @@ export function researchAvailable(s: GameState, id: string): boolean {
 export const CHANDRA = 1.44;
 /** Iron-group atoms per in-game solar mass of core (a game scale, tuned for pacing). */
 /** Iron-group atoms that make a Chandrasekhar-mass core. Mass grows with each order of magnitude. */
-export const CORE_LIMIT_ATOMS = 1e16;
+export const CORE_LIMIT_ATOMS = 1e23;
 /** >1 makes the last orders of magnitude before the limit weigh more */
 export const CORE_SHAPE = 2;
 /** Share of gross income photodisintegration eats at the limit, and past it. */
 export const PHOTO_AT_LIMIT = 0.6;
 export const PHOTO_PAST_LIMIT = 0.9;
+/** However well shielded, at least this share of the photodisintegration loss gets through. */
+export const PHOTO_FLOOR = 0.3;
 
 /** Iron core mass in solar masses: everything that has climbed to the top of the ladder. */
 /** Iron-group atoms for a core of `msun` solar masses (inverse of coreMass). */
@@ -381,7 +389,7 @@ export function coreMass(s: GameState): number {
 export function photoShare(s: GameState, m: Mods): number {
   const r = coreMass(s) / CHANDRA;
   if (r <= 0) return 0;
-  return (r >= 1 ? PHOTO_PAST_LIMIT : PHOTO_AT_LIMIT * r * r) * m.photo;
+  return (r >= 1 ? PHOTO_PAST_LIMIT : PHOTO_AT_LIMIT * r * r) * Math.max(PHOTO_FLOOR, m.photo);
 }
 
 /** Stardust multiplier for collapsing with a heavy iron core: ×3 at the Chandrasekhar limit. */
