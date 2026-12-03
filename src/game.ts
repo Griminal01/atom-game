@@ -1,0 +1,468 @@
+/**
+ * Game controller: owns the state, runs the fixed-step sim, and turns sim
+ * results into effects, sounds and UI notifications.
+ */
+import { signal } from '@preact/signals';
+import { synth } from './audio/synth';
+import { beatError } from './beat';
+import * as A from './core/actions';
+import { fmtEnergy } from './core/format';
+import {
+  channelUnlocked, colliderStats, computeMods, nextDiscovery, nextMilestone, placeCost, upgradeCost,
+  MILESTONE_EVERY,
+} from './core/rules';
+import { applyOffline, type OfflineReport } from './core/save';
+import { tick, type ExoticKind, type SimEvent, type TickResult } from './core/sim';
+import { newGame, type GameState } from './core/state';
+import { CHANNEL_BY_ID, CHANNELS, type ChannelId } from './data/channels';
+import type { CompType } from './data/components';
+import { ELEMENT_BY_SYM } from './data/elements';
+import { ISOTOPES, type Iso } from './data/isotopes';
+import { haptic, setHaptics } from './platform/haptics';
+import { loadGame, saveGame, wipeGame } from './platform/storage';
+import { Renderer } from './render/scene';
+
+export type Tab = 'reactor' | 'collider' | 'lab' | 'table' | 'cosmos';
+
+export type Modal =
+  | { k: 'discovery'; sym: string; quarks: number }
+  | { k: 'codex'; sym: string }
+  | { k: 'offline'; rep: OfflineReport }
+  | { k: 'settings' }
+  | { k: 'intro'; page: number }
+  | { k: 'collapse' }
+  | { k: 'collapsed'; gain: number };
+
+export interface Toast { id: number; text: string; sub?: string; color?: string; action?: { label: string; fn: () => void } }
+
+const SIM_DT = 0.1;
+const AUTOSAVE_MS = 30_000;
+
+class Game {
+  s: GameState = newGame();
+  renderer = new Renderer();
+  version = signal(0);
+  tab = signal<Tab>('reactor');
+  slot = signal<number | null>(null);
+  moveFrom = signal<number | null>(null);
+  modal = signal<Modal | null>(null);
+  toasts = signal<Toast[]>([]);
+  hoyle = signal<null | { start: number }>(null);
+  lastHoyleGrade = signal<string>('');
+
+  /** smoothed rates for display */
+  rate = { energy: 0, data: 0, reactions: {} as Partial<Record<ChannelId, number>>, util: {} as Partial<Record<ChannelId, number>> };
+  private acc = 0;
+  private visAcc = 0;
+  private popupE = 0;
+  private popupT = 0;
+  private lastSave = Date.now();
+  private toastId = 0;
+  private modalQueue: Modal[] = [];
+  private cinematic = false;
+  private lastTap = 0;
+
+  async start(host: HTMLElement): Promise<void> {
+    const loaded = loadGame();
+    if (loaded) this.s = loaded;
+    const rep = loaded ? applyOffline(this.s) : null;
+    synth.sound = this.s.settings.sound;
+    synth.music = this.s.settings.music;
+    setHaptics(this.s.settings.haptics);
+
+    await this.renderer.init(host, this.s.settings.quality);
+    const r = this.renderer;
+    r.onCoreTap = () => this.tapCore();
+    r.onSlotTap = (i) => this.slotTapped(i);
+    r.onExoticCatch = (k) => this.exoticCaught(k);
+    r.onLowFps = () => {
+      if (this.s.settings.quality === 'high') {
+        this.s.settings.quality = 'med';
+        this.toast('Graphics set to Medium for smoother play', 'Change it in Settings');
+      }
+    };
+    r.app.ticker.add((t) => this.frame(t.deltaMS / 1000));
+
+    if (rep && rep.result.energy > 0) this.showModal({ k: 'offline', rep });
+    if (!this.s.seenIntro) this.showModal({ k: 'intro', page: 0 });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) saveGame(this.s);
+      else {
+        const back = applyOffline(this.s);
+        if (back && back.result.energy > 0) this.showModal({ k: 'offline', rep: back });
+        this.bump();
+      }
+    });
+    window.addEventListener('pagehide', () => saveGame(this.s));
+    // unlock audio on first interaction
+    const unlock = () => { synth.unlock(); };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    this.bump();
+  }
+
+  bump(): void {
+    this.version.value++;
+  }
+
+  // ------------------------------------------------------------- loop
+
+  private frame(dt: number): void {
+    dt = Math.min(dt, 1);
+    this.acc += dt;
+    let steps = 0;
+    while (this.acc >= SIM_DT && steps < 20) {
+      this.acc -= SIM_DT;
+      steps++;
+      const res = tick(this.s, SIM_DT);
+      this.absorb(res);
+    }
+    this.s.lastSeen = Date.now();
+    if (steps > 0) {
+      this.pushView();
+      this.bump();
+    }
+    // combo decays if you stop tapping
+    if (this.s.combo > 0 && performance.now() - this.lastTap > 2200) {
+      this.s.combo = 0;
+    }
+    if (Date.now() - this.lastSave > AUTOSAVE_MS) {
+      this.lastSave = Date.now();
+      saveGame(this.s);
+    }
+  }
+
+  private absorb(res: TickResult): void {
+    const k = 0.12;
+    this.rate.energy = this.rate.energy * (1 - k) + (res.energy / SIM_DT) * k;
+    this.rate.data = this.rate.data * (1 - k) + (res.data / SIM_DT) * k;
+    for (const c of CHANNELS) {
+      const r = (res.reactions[c.id] ?? 0) / SIM_DT;
+      this.rate.reactions[c.id] = (this.rate.reactions[c.id] ?? 0) * (1 - k) + r * k;
+      if (res.util[c.id] !== undefined) this.rate.util[c.id] = res.util[c.id];
+    }
+    this.visualise(res);
+    for (const e of res.events) this.onEvent(e);
+  }
+
+  /** Sample sim reactions into a watchable stream of collisions. */
+  private visualise(res: TickResult): void {
+    const total = Object.values(res.reactions).reduce((a, b) => a + (b ?? 0), 0);
+    this.popupE += res.energy;
+    this.popupT += SIM_DT;
+    if (total <= 0) return;
+    const perSec = Math.min(7, 1.2 + Math.log2(1 + total / SIM_DT) * 0.6);
+    this.visAcc += perSec * SIM_DT;
+    while (this.visAcc >= 1) {
+      this.visAcc -= 1;
+      // pick a channel weighted by its energy share
+      let pick: ChannelId = 'pp';
+      let best = -1;
+      for (const c of CHANNELS) {
+        const n = res.reactions[c.id] ?? 0;
+        if (n <= 0) continue;
+        const w = Math.random() * n * Math.abs(c.q);
+        if (w > best) { best = w; pick = c.id; }
+      }
+      const def = CHANNEL_BY_ID[pick];
+      const out = Object.keys(def.outputs)[0] as Iso | undefined;
+      this.renderer.collision(def.color, out ?? null, def.q > 10);
+      synth.collision(Math.log10(1 + def.q));
+    }
+    if (this.popupT >= 0.9 && this.popupE > 0) {
+      this.renderer.popup('+' + fmtEnergy(this.popupE), 0xfff3b0);
+      this.popupE = 0;
+      this.popupT = 0;
+    }
+  }
+
+  private onEvent(e: SimEvent): void {
+    switch (e.k) {
+      case 'discovery':
+        this.discovery(e.sym, e.quarks);
+        break;
+      case 'quench':
+        this.renderer.quenchFx(e.slot);
+        synth.quench();
+        haptic.quench();
+        if (!computeMods(this.s).autoVent) {
+          this.toast(`Magnet quench in slot ${e.slot + 1}!`, 'Overheated superconductor. Vent it to bring it back.', '#ff6b6b', {
+            label: 'VENT', fn: () => this.vent(e.slot),
+          });
+        }
+        break;
+      case 'hoyle':
+        synth.exotic();
+        this.toast('Hoyle resonance detected', 'Tune into the 7.65 MeV state for a burst of carbon', '#7cf2c8', {
+          label: 'TUNE', fn: () => this.openHoyle(),
+        });
+        break;
+      case 'exotic':
+        this.renderer.spawnExotic(e.kind);
+        break;
+      case 'unlock': {
+        const d = CHANNEL_BY_ID[e.id];
+        this.toast(`New reaction: ${d.name}`, d.eq, '#' + d.color.toString(16).padStart(6, '0'));
+        break;
+      }
+    }
+  }
+
+  pushView(): void {
+    const s = this.s;
+    const m = computeMods(s);
+    const c = colliderStats(s, m);
+    const heaviest = [...s.discovered].sort((a, b) => ELEMENT_BY_SYM[b].z - ELEMENT_BY_SYM[a].z)[0];
+    this.renderer.update({
+      slots: s.slots,
+      slotStats: c.slots,
+      selectedSlot: this.tab.value === 'collider' ? this.slot.value : null,
+      simTime: s.time,
+      beam: c.beam,
+      lumi: c.lumi,
+      heatRatio: c.ratio,
+      coreColor: Renderer.coreColorFor(heaviest),
+      stocks: s.stocks,
+      combo: s.combo,
+      quality: s.settings.quality,
+    });
+    synth.setBeam(c.beam);
+  }
+
+  // ------------------------------------------------------------- active play
+
+  tapCore(): void {
+    synth.unlock();
+    const m = computeMods(this.s);
+    const onBeat = beatError() <= m.comboWindowMs;
+    const res = A.tapBunch(this.s, onBeat);
+    this.lastTap = performance.now();
+    this.renderer.tapFx(onBeat, this.s.combo);
+    synth.tap(onBeat, this.s.combo);
+    if (onBeat) haptic.beat(); else haptic.tap();
+    const label = onBeat ? (this.s.combo >= 10 ? `RESONANCE ×${this.s.combo}` : `ON BEAT ×${this.s.combo}`) : 'off beat';
+    this.renderer.popup(label, onBeat ? 0x7cf2c8 : 0x8899cc, this.renderer.cx, this.renderer.cy - this.renderer.R * 0.42, onBeat ? 17 : 13, 0.8);
+    if (res.energy > 0) this.renderer.popup('+' + fmtEnergy(res.energy), 0xffe066, this.renderer.cx + (Math.random() - 0.5) * 40, this.renderer.cy + this.renderer.R * 0.1, 14, 0.9);
+    this.bump();
+  }
+
+  openHoyle(): void {
+    if (!this.s.hoylePending) {
+      this.toast('The resonance faded…', 'Another will come along soon.');
+      return;
+    }
+    this.hoyle.value = { start: performance.now() };
+  }
+
+  resolveHoyle(grade: A.HoyleGrade): void {
+    this.hoyle.value = null;
+    const c = A.resolveHoyle(this.s, grade);
+    synth.hoyle(grade);
+    this.lastHoyleGrade.value = grade;
+    if (grade !== 'miss') {
+      this.renderer.burstFx(0x7cf2c8);
+      haptic.milestone();
+    }
+    this.renderer.popup(`${grade.toUpperCase()}! +${Math.round(c)} ¹²C`, grade === 'perfect' ? 0xffd43b : 0x7cf2c8, this.renderer.cx, this.renderer.cy, 20, 1.6);
+    this.bump();
+  }
+
+  private exoticCaught(kind: ExoticKind): void {
+    const r = A.catchExotic(this.s, kind);
+    synth.exotic();
+    haptic.milestone();
+    this.toast(r.title, r.text, '#ffd43b');
+    this.bump();
+  }
+
+  // ------------------------------------------------------------- purchases
+
+  buyChannel(id: ChannelId): void {
+    const before = this.s.channels[id];
+    const n = A.buyChannel(this.s, id, this.s.settings.buyMode);
+    if (n <= 0) { synth.denied(); return; }
+    synth.buy();
+    haptic.buy();
+    const after = this.s.channels[id];
+    if (Math.floor(after / MILESTONE_EVERY) > Math.floor(before / MILESTONE_EVERY)) {
+      synth.milestone();
+      haptic.milestone();
+      this.renderer.burstFx(CHANNEL_BY_ID[id].color);
+      this.toast(`${CHANNEL_BY_ID[id].name} ×2!`, `Level ${nextMilestone(before) } milestone reached`, '#ffd43b');
+    }
+    if (before === 0) this.renderer.burstFx(CHANNEL_BY_ID[id].color);
+    this.bump();
+  }
+
+  place(slot: number, t: CompType): void {
+    if (!A.placeComponent(this.s, slot, t)) { synth.denied(); return; }
+    synth.buy();
+    haptic.buy();
+    this.renderer.slotFx(slot, 0x9ad7ff);
+    this.pushView();
+    this.bump();
+  }
+
+  upgrade(slot: number): void {
+    if (!A.upgradeComponent(this.s, slot)) { synth.denied(); return; }
+    synth.buy();
+    haptic.buy();
+    const sl = this.s.slots[slot]!;
+    this.renderer.slotFx(slot, sl.l % 25 === 0 ? 0xffd43b : 0x9ad7ff);
+    if (sl.l % 25 === 0) { synth.milestone(); this.toast('Component ×2!', `Level ${sl.l} reached`, '#ffd43b'); }
+    this.pushView();
+    this.bump();
+  }
+
+  slotTapped(i: number): void {
+    const sl = this.s.slots[i];
+    if (sl && sl.q > this.s.time) { this.vent(i); return; }
+    if (this.moveFrom.value !== null) {
+      const from = this.moveFrom.value;
+      this.moveFrom.value = null;
+      if (A.moveComponent(this.s, from, i)) {
+        synth.buy();
+        this.renderer.slotFx(i, 0x9ad7ff);
+        this.slot.value = i;
+      }
+    } else {
+      this.slot.value = i;
+    }
+    this.tab.value = 'collider';
+    this.pushView();
+    this.bump();
+  }
+
+  vent(i: number): void {
+    if (A.ventSlot(this.s, i)) {
+      this.renderer.slotFx(i, 0x66e3ff);
+      synth.buy();
+      this.toasts.value = this.toasts.value.filter((t) => !t.text.includes(`slot ${i + 1}`));
+      this.bump();
+    }
+  }
+
+  research(id: string): void {
+    if (!A.buyResearch(this.s, id)) { synth.denied(); return; }
+    synth.milestone();
+    haptic.milestone();
+    this.renderer.burstFx(0xc77dff);
+    this.bump();
+  }
+
+  recruit(id: string): void {
+    if (!A.recruitScientist(this.s, id)) { synth.denied(); return; }
+    synth.discovery();
+    haptic.milestone();
+    this.bump();
+  }
+
+  levelScientist(id: string): void {
+    if (!A.levelScientist(this.s, id)) { synth.denied(); return; }
+    synth.milestone();
+    this.bump();
+  }
+
+  buyPerk(id: string): void {
+    if (!A.buyPerk(this.s, id)) { synth.denied(); return; }
+    synth.milestone();
+    haptic.milestone();
+    this.renderer.burstFx(0xffe8a3);
+    this.bump();
+  }
+
+  async collapse(): Promise<void> {
+    const gain = A.collapse(this.s);
+    if (!gain) return;
+    this.modal.value = null;
+    synth.collapse();
+    haptic.discovery();
+    this.renderer.burstFx(0xffe8a3);
+    await this.renderer.playDiscovery(26, 30, 0xffe8a3);
+    saveGame(this.s);
+    this.pushView();
+    this.showModal({ k: 'collapsed', gain });
+    this.bump();
+  }
+
+  // ------------------------------------------------------------- discovery & modals
+
+  private async discovery(sym: string, quarks: number): Promise<void> {
+    const el = ELEMENT_BY_SYM[sym];
+    const isoKey = (Object.keys(ISOTOPES) as Iso[]).find((k) => ISOTOPES[k].el === sym && k !== 'd' && k !== 'he3')!;
+    const iso = ISOTOPES[isoKey];
+    synth.discovery();
+    haptic.discovery();
+    saveGame(this.s);
+    this.cinematic = true;
+    await this.renderer.playDiscovery(el.z, iso.n, Renderer.coreColorFor(sym));
+    this.cinematic = false;
+    this.showModal({ k: 'discovery', sym, quarks });
+  }
+
+  showModal(m: Modal): void {
+    if (this.modal.value || this.cinematic) this.modalQueue.push(m);
+    else this.modal.value = m;
+  }
+
+  closeModal(): void {
+    const m = this.modal.value;
+    if (m?.k === 'intro') { this.s.seenIntro = true; saveGame(this.s); }
+    this.modal.value = this.modalQueue.shift() ?? null;
+  }
+
+  toast(text: string, sub?: string, color?: string, action?: Toast['action']): void {
+    const id = ++this.toastId;
+    this.toasts.value = [...this.toasts.value.slice(-2), { id, text, sub, color, action }];
+    setTimeout(() => { this.toasts.value = this.toasts.value.filter((t) => t.id !== id); }, action ? 9000 : 4200);
+  }
+
+  // ------------------------------------------------------------- settings
+
+  setSetting<K extends keyof GameState['settings']>(k: K, v: GameState['settings'][K]): void {
+    this.s.settings[k] = v;
+    if (k === 'sound') synth.setSound(v as boolean);
+    if (k === 'music') synth.setMusic(v as boolean);
+    if (k === 'haptics') setHaptics(v as boolean);
+    if (k === 'quality') this.pushView();
+    saveGame(this.s);
+    this.bump();
+  }
+
+  importSave(state: GameState): void {
+    this.s = state;
+    saveGame(this.s);
+    this.pushView();
+    this.bump();
+  }
+
+  hardReset(): void {
+    wipeGame();
+    this.s = newGame();
+    saveGame(this.s);
+    location.reload();
+  }
+
+  save(): void {
+    saveGame(this.s);
+  }
+
+  // ------------------------------------------------------------- helpers for UI
+
+  goal(): { sym: string; hint: string; progress: number; threshold: number } | null {
+    const d = nextDiscovery(this.s);
+    if (!d) return null;
+    return { sym: d.sym, hint: d.hint, progress: this.s.made[d.sym] ?? 0, threshold: d.threshold };
+  }
+
+  channelLocked(id: ChannelId): boolean {
+    return !channelUnlocked(this.s, id, computeMods(this.s));
+  }
+
+  placeCost(t: CompType): number { return placeCost(this.s, t); }
+  upgradeCost(slot: number): number { return upgradeCost(this.s, slot); }
+}
+
+export const game = new Game();
+// debug handle for testing in the browser console
+(window as unknown as { game: Game }).game = game;

@@ -1,0 +1,231 @@
+import { useState } from 'preact/hooks';
+import { fmtEnergy, fmtNum, fmtTime } from '../core/format';
+import { DISCOVERY_BONUS, discoveryMult, stardustGain } from '../core/rules';
+import { deserialize, serialize } from '../core/save';
+import { CATEGORY_COLOR, ELEMENT_BY_SYM, ORIGIN_LABEL } from '../data/elements';
+import { game, type Modal } from '../game';
+import { nucleusDataUrl } from '../render/textures';
+import { IconBolt, IconData, IconDust, IconQuark } from './icons';
+
+export function Modals() {
+  game.version.value;
+  const m = game.modal.value;
+  if (!m) return null;
+  // the collapse confirmation and the intro shouldn't close on a stray backdrop tap
+  const sticky = m.k === 'intro' || m.k === 'collapse' || m.k === 'discovery';
+  return (
+    <div class="backdrop" onClick={(e) => { if (!sticky && e.target === e.currentTarget) game.closeModal(); }}>
+      <div class="modal" role="dialog" aria-modal="true">
+        <Body m={m} />
+      </div>
+    </div>
+  );
+}
+
+function Body({ m }: { m: Modal }) {
+  switch (m.k) {
+    case 'discovery': return <Discovery sym={m.sym} quarks={m.quarks} />;
+    case 'codex': return <Codex sym={m.sym} />;
+    case 'offline': return <Offline m={m} />;
+    case 'settings': return <Settings />;
+    case 'intro': return <Intro page={m.page} />;
+    case 'collapse': return <CollapseConfirm />;
+    case 'collapsed': return <Collapsed gain={m.gain} />;
+  }
+}
+
+function Tile({ sym, unknown }: { sym: string; unknown?: boolean }) {
+  const e = ELEMENT_BY_SYM[sym];
+  return (
+    <div class={`big-tile ${unknown ? 'unknown' : ''}`} style={{ '--c': CATEGORY_COLOR[e.cat] }}>
+      <span class="z">{e.z}</span>
+      <span class="m">{e.mass}</span>
+      <span class="sym">{unknown ? '?' : e.sym}</span>
+      <span class="nm">{unknown ? 'Undiscovered' : e.name}</span>
+    </div>
+  );
+}
+
+function nucleusFor(sym: string): string {
+  const e = ELEMENT_BY_SYM[sym];
+  const a = Math.max(1, Math.round(parseFloat(e.mass.replace(/[()]/g, ''))));
+  return nucleusDataUrl(e.z, Math.max(0, a - e.z), e.z > 20 ? 4 : 8);
+}
+
+function Discovery({ sym, quarks }: { sym: string; quarks: number }) {
+  const e = ELEMENT_BY_SYM[sym];
+  return (
+    <>
+      <div class="kicker">New element discovered</div>
+      <Tile sym={sym} />
+      <h2>{e.name}</h2>
+      <div class="lead">Element {e.z} · {ORIGIN_LABEL[e.origin]}</div>
+      <div class="fact"><div class="lbl">Did you know</div>{e.fact}</div>
+      <div class="rewards">
+        <span class="reward" style={{ color: 'var(--gold)' }}><IconBolt color="currentColor" />Energy ×{DISCOVERY_BONUS.toFixed(2)}</span>
+        <span class="reward" style={{ color: 'var(--violet)' }}><IconQuark />+{quarks} Quarks</span>
+      </div>
+      <button class="buy ok wide" onClick={() => game.closeModal()}><span class="x">Continue</span></button>
+    </>
+  );
+}
+
+function Codex({ sym }: { sym: string }) {
+  const e = ELEMENT_BY_SYM[sym];
+  const found = game.s.discovered.includes(sym);
+  return (
+    <>
+      <div class="kicker">Codex · Element {e.z}</div>
+      <Tile sym={sym} unknown={!found} />
+      <h2>{found ? e.name : '???'}</h2>
+      <div class="lead">{found ? `${e.cat[0].toUpperCase() + e.cat.slice(1)} · ${ORIGIN_LABEL[e.origin]}` : `Made by: ${ORIGIN_LABEL[e.origin]}`}</div>
+      {found ? (
+        <>
+          <img class="nuc-img" src={nucleusFor(sym)} alt={`${e.name} nucleus`} />
+          <div class="fact"><div class="lbl">Codex entry</div>{e.fact}</div>
+          <div class="fact"><div class="lbl">Made so far</div><span class="num">{fmtNum(game.s.made[sym] ?? 0)} atoms</span></div>
+        </>
+      ) : (
+        <div class="fact"><div class="lbl">Locked</div>Discover {e.name.toLowerCase().replace(/./, (c) => c.toUpperCase())} to read its codex entry. {e.z > 10 ? 'This element is beyond the first star. Later eras of the game will reach it.' : ''}</div>
+      )}
+      <button class="buy ok wide" onClick={() => game.closeModal()}><span class="x">Close</span></button>
+    </>
+  );
+}
+
+function Offline({ m }: { m: Extract<Modal, { k: 'offline' }> }) {
+  const r = m.rep;
+  const total = Object.values(r.result.reactions).reduce((a, b) => a + (b ?? 0), 0);
+  return (
+    <>
+      <div class="kicker">While you were away</div>
+      <h2>Welcome back</h2>
+      <div class="lead">
+        Your collider ran for {fmtTime(r.seconds)}{r.capped ? ' (offline cap reached, raise it with the Offline Capacitor star)' : ''}.
+      </div>
+      <div class="rewards">
+        <span class="reward" style={{ color: 'var(--gold)' }}><IconBolt color="currentColor" />+{fmtEnergy(r.result.energy)}</span>
+        {r.result.data > 0 && <span class="reward" style={{ color: 'var(--violet)' }}><IconData />+{fmtNum(r.result.data)} Data</span>}
+      </div>
+      <div class="fact" style={{ textAlign: 'center' }}><span class="num">{fmtNum(total)}</span> nuclear reactions while you were gone</div>
+      <button class="buy ok wide" onClick={() => game.closeModal()}><span class="x">Collect</span></button>
+    </>
+  );
+}
+
+function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
+  return <button class={`toggle ${on ? 'on' : ''}`} role="switch" aria-checked={on} onClick={onClick} />;
+}
+
+function Settings() {
+  const st = game.s.settings;
+  const [text, setText] = useState('');
+  const [msg, setMsg] = useState('');
+  const [confirmReset, setConfirmReset] = useState(false);
+  return (
+    <>
+      <h2>Settings</h2>
+      <div class="setting"><span>Sound effects</span><Toggle on={st.sound} onClick={() => game.setSetting('sound', !st.sound)} /></div>
+      <div class="setting"><span>Ambient hum</span><Toggle on={st.music} onClick={() => game.setSetting('music', !st.music)} /></div>
+      <div class="setting"><span>Haptics</span><Toggle on={st.haptics} onClick={() => game.setSetting('haptics', !st.haptics)} /></div>
+      <div class="setting">
+        <span>Graphics</span>
+        <div class="seg">
+          {(['low', 'med', 'high'] as const).map((q) => (
+            <button key={q} class={st.quality === q ? 'on' : ''} onClick={() => game.setSetting('quality', q)}>{q.toUpperCase()}</button>
+          ))}
+        </div>
+      </div>
+      <div class="fact" style={{ marginTop: '12px' }}>
+        <div class="lbl">Save data</div>
+        <textarea value={text} placeholder="Paste a save here to import, or tap Export." onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
+        <div class="row" style={{ marginTop: '8px', gap: '8px' }}>
+          <button class="btn grow" onClick={async () => {
+            game.save();
+            const str = serialize(game.s);
+            setText(str);
+            try { await navigator.clipboard.writeText(str); setMsg('Copied to clipboard.'); } catch { setMsg('Select the text above and copy it.'); }
+          }}>Export</button>
+          <button class="btn grow" onClick={() => {
+            const s = deserialize(text.trim());
+            if (!s) { setMsg('That save could not be read.'); return; }
+            game.importSave(s);
+            setMsg('Save imported.');
+          }}>Import</button>
+        </div>
+        {msg && <div style={{ marginTop: '6px', fontSize: '12px', color: 'var(--cyan)' }}>{msg}</div>}
+      </div>
+      <div class="row" style={{ gap: '8px' }}>
+        <button class="btn grow" onClick={() => { game.closeModal(); game.showModal({ k: 'intro', page: 0 }); }}>How to play</button>
+        <button class={`btn grow ${confirmReset ? 'on' : ''}`} style={{ color: 'var(--red)', borderColor: 'var(--red)' }} onClick={() => (confirmReset ? game.hardReset() : setConfirmReset(true))}>
+          {confirmReset ? 'Tap again to wipe' : 'Reset game'}
+        </button>
+      </div>
+      <div style={{ textAlign: 'center', fontSize: '11px', color: 'var(--muted)', margin: '12px 0 8px' }}>
+        Nucleosynth · {fmtTime(game.s.totalTime)} played · best combo {game.s.bestCombo}
+      </div>
+      <button class="buy ok wide" onClick={() => game.closeModal()}><span class="x">Done</span></button>
+    </>
+  );
+}
+
+const INTRO: { art: string; title: string; text: string }[] = [
+  { art: '⚛', title: 'Nucleosynth', text: 'Every atom heavier than hydrogen was forged by fusion, in a star or a collision. Build a collider and make the elements yourself, one nucleus at a time.' },
+  { art: '◎', title: 'Fuse', text: 'Reactions turn hydrogen into deuterium, helium, carbon and beyond. Each one releases real energy, measured in electronvolts. Spend it to level up your reactions.' },
+  { art: '⟳', title: 'Build the ring', text: 'Heavier nuclei repel harder: each step needs a higher beam energy to beat the Coulomb barrier. Dipoles bend, RF cavities accelerate, quads focus, cryo cools. Placement matters.' },
+  { art: '✦', title: 'Play or idle', text: 'Tap the core in time with the beat to build Resonance. Catch the Hoyle resonance when it rings. Or just let it run: your collider keeps going while you\'re away.' },
+];
+
+function Intro({ page }: { page: number }) {
+  const p = INTRO[page];
+  const last = page === INTRO.length - 1;
+  return (
+    <>
+      <div class="intro-art">{p.art}</div>
+      <h2>{p.title}</h2>
+      <div class="lead" style={{ fontSize: '14px' }}>{p.text}</div>
+      <div class="dots">{INTRO.map((_, i) => <i key={i} class={i === page ? 'on' : ''} />)}</div>
+      <button class="buy ok wide" onClick={() => {
+        if (last) game.closeModal();
+        else game.modal.value = { k: 'intro', page: page + 1 };
+      }}>
+        <span class="x">{last ? 'Start fusing' : 'Next'}</span>
+      </button>
+    </>
+  );
+}
+
+function CollapseConfirm() {
+  const s = game.s;
+  const gain = stardustGain(s);
+  return (
+    <>
+      <div class="kicker" style={{ color: '#ffe8a3' }}>Stellar Collapse</div>
+      <div class="intro-art" style={{ filter: 'drop-shadow(0 0 20px #ffe8a3)' }}>✺</div>
+      <h2>Collapse the star?</h2>
+      <div class="lead">
+        You'll lose this run's energy, reactions, collider and research. You keep {s.discovered.length} discovered elements
+        (×{fmtNum(discoveryMult(s), true)} energy), your Quarks and your scientists.
+      </div>
+      <div class="rewards">
+        <span class="reward" style={{ color: '#ffe8a3' }}><IconDust />+{fmtNum(gain)} Stardust</span>
+      </div>
+      <div class="row" style={{ gap: '8px' }}>
+        <button class="btn grow" style={{ height: '48px' }} onClick={() => game.closeModal()}>Not yet</button>
+        <button class="buy ok gold grow" onClick={() => { game.closeModal(); game.collapse(); }}><span class="x">Collapse</span></button>
+      </div>
+    </>
+  );
+}
+
+function Collapsed({ gain }: { gain: number }) {
+  return (
+    <>
+      <div class="kicker" style={{ color: '#ffe8a3' }}>A new star ignites</div>
+      <div class="intro-art" style={{ filter: 'drop-shadow(0 0 20px #ffe8a3)' }}>✦</div>
+      <h2>+{fmtNum(gain)} Stardust</h2>
+      <div class="lead">Spend Stardust on the constellation in the Cosmos tab. Each lit star is permanent. Look for Cosmic Rays: some elements can't be made in stars at all.</div>
+      <button class="buy ok gold wide" onClick={() => { game.closeModal(); game.tab.value = 'cosmos'; game.bump(); }}><span class="x">Open the Cosmos</span></button>
+    </>
+  );
+}

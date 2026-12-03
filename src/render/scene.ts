@@ -1,0 +1,794 @@
+import { Application, Circle, Container, Graphics, Rectangle, Sprite, Text, type Texture } from 'pixi.js';
+import { AdvancedBloomFilter, ShockwaveFilter } from 'pixi-filters';
+import { BEAT, beatPhase } from '../beat';
+import type { SlotStat } from '../core/rules';
+import type { ExoticKind } from '../core/sim';
+import type { Slot } from '../core/state';
+import { COMP_BY_ID } from '../data/components';
+import { ISOTOPES, type Iso } from '../data/isotopes';
+import { backgroundCanvas, dotTex, glowTex, nucleusTex, ringTex, streakTex, swirlTex } from './textures';
+import { Texture as PixiTexture } from 'pixi.js';
+
+export type Quality = 'low' | 'med' | 'high';
+
+export interface RenderView {
+  slots: (Slot | null)[];
+  slotStats: SlotStat[];
+  selectedSlot: number | null;
+  simTime: number;
+  beam: number;
+  lumi: number;
+  heatRatio: number;
+  coreColor: number;
+  stocks: Record<Iso, number>;
+  combo: number;
+  quality: Quality;
+}
+
+interface Particle {
+  s: Sprite;
+  life: number;
+  max: number;
+  vx: number;
+  vy: number;
+  drag: number;
+  grow: number;
+  baseScale: number;
+  fade: boolean;
+  /** optional custom path update */
+  path?: (p: Particle, t: number) => void;
+  onDone?: () => void;
+}
+
+interface Popup { t: Text; life: number; max: number; vy: number }
+
+interface Exotic {
+  root: Container;
+  kind: ExoticKind;
+  t: number;
+  dur: number;
+  y0: number;
+  dir: number;
+  caught: boolean;
+}
+
+const EXOTIC_STYLE: Record<ExoticKind, { color: number; label: string }> = {
+  higgs: { color: 0xffd43b, label: 'H⁰' },
+  muon: { color: 0x51e8a0, label: 'μ' },
+  tetraquark: { color: 0xff922b, label: 'T' },
+  pentaquark: { color: 0xcc5de8, label: 'P' },
+  darkmatter: { color: 0x9aa5ff, label: '?' },
+};
+
+const SLOTS = 12;
+
+export class Renderer {
+  app = new Application();
+  private root = new Container();
+  private bg = new Sprite();
+  private stars = new Container();
+  private ringG = new Graphics();
+  private ringGlow = new Sprite();
+  private slotLayer = new Container();
+  private glowLayer = new Container(); // additive, bloom applied on high
+  private beamLayer = new Container();
+  private coreLayer = new Container();
+  private nucleiLayer = new Container();
+  private fxLayer = new Container();
+  private exoticLayer = new Container();
+  private popupLayer = new Container();
+  private cine = new Container();
+
+  private W = 0;
+  private H = 0;
+  private top = 120;
+  private bottom = 300;
+  cx = 0;
+  cy = 0;
+  R = 100;
+
+  private bunches: Sprite[][] = [[], []];
+  private bunchAngle = 0;
+  private coreGlow = new Sprite();
+  private coreSwirlA = new Sprite();
+  private coreSwirlB = new Sprite();
+  private coreDot = new Sprite();
+  private approach = new Sprite();
+  private hitCore = new Container();
+  private slotNodes: { c: Container; g: Graphics; glow: Sprite; label: Text; key: string }[] = [];
+  private particles: Particle[] = [];
+  private pool: Sprite[] = [];
+  private popups: Popup[] = [];
+  private textPool: Text[] = [];
+  private exotics: Exotic[] = [];
+  private floaters: { s: Sprite; a: number; r: number; w: number; bob: number }[] = [];
+  private floaterKey = '';
+  private shake = 0;
+  private bloom: AdvancedBloomFilter | null = null;
+  private shock: ShockwaveFilter | null = null;
+  private shockT = -1;
+  private view: RenderView | null = null;
+  private corePulse = 0;
+  private fpsAvg = 60;
+  private quality: Quality = 'high';
+
+  onSlotTap: (i: number) => void = () => {};
+  onCoreTap: (x: number, y: number) => void = () => {};
+  onExoticCatch: (kind: ExoticKind) => void = () => {};
+  onLowFps: () => void = () => {};
+
+  async init(host: HTMLElement, quality: Quality): Promise<void> {
+    this.quality = quality;
+    await this.app.init({
+      resizeTo: window,
+      background: '#05060f',
+      antialias: true,
+      resolution: Math.min(window.devicePixelRatio || 1, quality === 'low' ? 1 : 2),
+      autoDensity: true,
+      powerPreference: 'high-performance',
+    });
+    host.appendChild(this.app.canvas);
+    const st = this.app.stage;
+    st.addChild(this.root);
+    this.root.addChild(this.bg, this.stars, this.ringGlow, this.ringG, this.glowLayer, this.slotLayer, this.nucleiLayer, this.exoticLayer, this.popupLayer, this.cine);
+    this.glowLayer.addChild(this.beamLayer, this.coreLayer, this.fxLayer);
+
+    this.ringGlow.texture = ringTex();
+    this.ringGlow.anchor.set(0.5);
+    this.ringGlow.blendMode = 'add';
+    this.ringGlow.tint = 0x3a5cff;
+    this.ringGlow.alpha = 0.45;
+
+    // core
+    for (const s of [this.coreGlow, this.coreSwirlA, this.coreSwirlB, this.coreDot, this.approach]) {
+      s.anchor.set(0.5);
+      s.blendMode = 'add';
+      this.coreLayer.addChild(s);
+    }
+    this.coreGlow.texture = glowTex();
+    this.coreSwirlA.texture = swirlTex();
+    this.coreSwirlB.texture = swirlTex();
+    this.coreDot.texture = glowTex();
+    this.approach.texture = ringTex();
+
+    this.hitCore.eventMode = 'static';
+    this.hitCore.cursor = 'pointer';
+    this.hitCore.on('pointerdown', (e) => this.onCoreTap(e.global.x, e.global.y));
+    this.root.addChildAt(this.hitCore, 2);
+
+    // bunches
+    for (let b = 0; b < 2; b++) {
+      for (let i = 0; i < 12 * 9; i++) {
+        const s = new Sprite(dotTex());
+        s.anchor.set(0.5);
+        s.blendMode = 'add';
+        s.tint = b === 0 ? 0xff4d6d : 0x4dc3ff;
+        s.visible = false;
+        this.beamLayer.addChild(s);
+        this.bunches[b].push(s);
+      }
+    }
+
+    // slots
+    for (let i = 0; i < SLOTS; i++) {
+      const c = new Container();
+      const glow = new Sprite(glowTex());
+      glow.anchor.set(0.5);
+      glow.blendMode = 'add';
+      const g = new Graphics();
+      const label = new Text({ text: '', style: { fontFamily: 'Rajdhani, system-ui, sans-serif', fontSize: 11, fill: 0xffffff, fontWeight: '700' } });
+      label.anchor.set(0.5);
+      c.addChild(glow, g, label);
+      c.eventMode = 'static';
+      c.cursor = 'pointer';
+      c.on('pointertap', () => this.onSlotTap(i));
+      this.slotLayer.addChild(c);
+      this.slotNodes.push({ c, g, glow, label, key: '' });
+    }
+
+    // stars
+    for (let i = 0; i < 90; i++) {
+      const s = new Sprite(dotTex());
+      s.anchor.set(0.5);
+      s.alpha = 0.2 + Math.random() * 0.5;
+      s.scale.set(0.08 + Math.random() * 0.12);
+      (s as Sprite & { tw: number }).tw = Math.random() * Math.PI * 2;
+      this.stars.addChild(s);
+    }
+
+    this.setQuality(quality);
+    this.app.renderer.on('resize', () => this.layout());
+    this.layout();
+    this.app.ticker.add((t) => this.frame(t.deltaMS / 1000));
+  }
+
+  setQuality(q: Quality): void {
+    this.quality = q;
+    if (q === 'high') {
+      this.bloom ??= new AdvancedBloomFilter({ threshold: 0.35, bloomScale: 1.1, brightness: 1.05, blur: 5, quality: 4 });
+      this.glowLayer.filters = [this.bloom];
+    } else {
+      this.glowLayer.filters = [];
+    }
+  }
+
+  setLayout(top: number, bottom: number): void {
+    if (top === this.top && bottom === this.bottom) return;
+    this.top = top;
+    this.bottom = bottom;
+    this.layout();
+  }
+
+  private layout(): void {
+    this.W = this.app.screen.width;
+    this.H = this.app.screen.height;
+    const avail = Math.max(160, this.H - this.top - this.bottom);
+    this.cx = this.W / 2;
+    this.cy = this.top + avail / 2;
+    this.R = Math.max(60, Math.min(this.W * 0.38, avail * 0.4));
+    const old = this.bg.texture;
+    this.bg.texture = PixiTexture.from(backgroundCanvas(this.W, this.H));
+    if (old && old !== PixiTexture.EMPTY) old.destroy(true);
+    this.ringGlow.position.set(this.cx, this.cy);
+    this.ringGlow.scale.set((this.R / 77) * 1.0);
+    this.hitCore.hitArea = new Circle(this.cx, this.cy, this.R * 0.82);
+    for (const s of this.stars.children) s.position.set(Math.random() * this.W, Math.random() * this.H);
+    for (const n of this.slotNodes) n.key = '';
+    this.floaterKey = '';
+  }
+
+  // ---------------------------------------------------------------- frame
+
+  update(v: RenderView): void {
+    this.view = v;
+    if (v.quality !== this.quality) this.setQuality(v.quality);
+    this.drawRing(v);
+    this.syncFloaters(v);
+  }
+
+  private frame(dt: number): void {
+    dt = Math.min(dt, 0.1);
+    this.fpsAvg = this.fpsAvg * 0.98 + (1 / Math.max(dt, 1e-3)) * 0.02;
+    if (this.quality !== 'low' && this.fpsAvg < 35 && performance.now() > 15000) {
+      this.fpsAvg = 60;
+      this.onLowFps();
+    }
+    const v = this.view;
+    const now = performance.now() / 1000;
+
+    // stars twinkle
+    for (const s of this.stars.children as (Sprite & { tw: number })[]) {
+      s.tw += dt * 1.3;
+      s.alpha = 0.25 + Math.sin(s.tw) * 0.2;
+    }
+
+    // beams
+    const beam = v?.beam ?? 1;
+    const lumi = v?.lumi ?? 1;
+    const speed = 0.8 + 0.45 * Math.log10(1 + beam * 5);
+    this.bunchAngle += speed * dt;
+    const perBeam = Math.max(2, Math.min(this.quality === 'low' ? 5 : 10, 2 + Math.floor(Math.log2(lumi) * 1.2)));
+    const trail = this.quality === 'low' ? 3 : 8;
+    const R = this.R;
+    for (let b = 0; b < 2; b++) {
+      const dir = b === 0 ? 1 : -1;
+      const sprites = this.bunches[b];
+      let k = 0;
+      for (let i = 0; i < perBeam; i++) {
+        const base = -Math.PI / 2 + dir * this.bunchAngle + (i / perBeam) * Math.PI * 2;
+        for (let j = 0; j < trail; j++) {
+          const s = sprites[k++];
+          const a = base - dir * j * 0.032;
+          const rr = R + (b === 0 ? -2 : 2);
+          s.visible = true;
+          s.position.set(this.cx + Math.cos(a) * rr, this.cy + Math.sin(a) * rr);
+          const f = 1 - j / trail;
+          s.alpha = f * (j === 0 ? 1 : 0.6);
+          s.scale.set((j === 0 ? 0.55 : 0.4 * f + 0.1) * (R / 140));
+        }
+      }
+      for (; k < sprites.length; k++) sprites[k].visible = false;
+    }
+
+    // core
+    const phase = beatPhase();
+    const pulse = Math.exp(-phase * 7);
+    this.corePulse = Math.max(0, this.corePulse - dt * 3);
+    const col = v?.coreColor ?? 0xff6b8a;
+    const rc = R * 0.27 * (1 + 0.05 * pulse + 0.12 * this.corePulse);
+    this.coreGlow.position.set(this.cx, this.cy);
+    this.coreGlow.tint = col;
+    this.coreGlow.scale.set((rc * 3.4) / 128);
+    this.coreGlow.alpha = 0.55 + 0.25 * pulse;
+    this.coreSwirlA.position.set(this.cx, this.cy);
+    this.coreSwirlB.position.set(this.cx, this.cy);
+    this.coreSwirlA.rotation += dt * 0.6;
+    this.coreSwirlB.rotation -= dt * 0.9;
+    this.coreSwirlA.tint = col;
+    this.coreSwirlB.tint = 0xffffff;
+    this.coreSwirlA.scale.set((rc * 2.3) / 256);
+    this.coreSwirlB.scale.set((rc * 1.7) / 256);
+    this.coreSwirlB.alpha = 0.5;
+    this.coreDot.position.set(this.cx, this.cy);
+    this.coreDot.scale.set((rc * 1.3) / 128);
+    this.coreDot.tint = 0xffffff;
+    this.coreDot.alpha = 0.85;
+    // rhythm approach ring: closes onto the core on every beat
+    const combo = v?.combo ?? 0;
+    this.approach.position.set(this.cx, this.cy);
+    const ap = 1 - phase;
+    this.approach.scale.set(((rc * (1.05 + ap * 1.6)) / 77));
+    this.approach.alpha = (combo > 0 ? 0.55 : 0.18) * (1 - ap * 0.7);
+    this.approach.tint = combo >= 10 ? 0xffd43b : 0x9ad7ff;
+
+    // floaters orbit
+    for (const f of this.floaters) {
+      f.a += f.w * dt;
+      f.bob += dt;
+      const r = f.r * R + Math.sin(f.bob) * 3;
+      f.s.position.set(this.cx + Math.cos(f.a) * r, this.cy + Math.sin(f.a) * r * 0.96);
+    }
+
+    // particles
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life += dt;
+      const t = p.life / p.max;
+      if (t >= 1) {
+        p.onDone?.();
+        this.release(p.s);
+        this.particles.splice(i, 1);
+        continue;
+      }
+      if (p.path) p.path(p, t);
+      else {
+        p.s.x += p.vx * dt;
+        p.s.y += p.vy * dt;
+        p.vx *= Math.pow(p.drag, dt);
+        p.vy *= Math.pow(p.drag, dt);
+      }
+      if (p.fade) p.s.alpha = 1 - t;
+      if (p.grow) p.s.scale.set(p.baseScale * (1 + p.grow * t));
+    }
+
+    // popups
+    for (let i = this.popups.length - 1; i >= 0; i--) {
+      const p = this.popups[i];
+      p.life += dt;
+      const t = p.life / p.max;
+      if (t >= 1) {
+        p.t.visible = false;
+        this.textPool.push(p.t);
+        this.popups.splice(i, 1);
+        continue;
+      }
+      p.t.y += p.vy * dt;
+      p.t.alpha = t < 0.15 ? t / 0.15 : 1 - Math.max(0, (t - 0.6) / 0.4);
+      const sc = t < 0.12 ? 0.6 + (t / 0.12) * 0.5 : 1.1 - Math.min(0.1, (t - 0.12));
+      p.t.scale.set(sc);
+    }
+
+    // exotic particles
+    for (let i = this.exotics.length - 1; i >= 0; i--) {
+      const e = this.exotics[i];
+      e.t += dt;
+      const t = e.t / e.dur;
+      if (t >= 1 || e.caught) {
+        e.root.destroy({ children: true });
+        this.exotics.splice(i, 1);
+        continue;
+      }
+      const x = e.dir > 0 ? -40 + t * (this.W + 80) : this.W + 40 - t * (this.W + 80);
+      const y = e.y0 + Math.sin(t * Math.PI * 3) * 40;
+      e.root.position.set(x, y);
+      e.root.rotation += dt * 2;
+      const head = e.root.children[1] as Sprite;
+      head.scale.set(0.5 + Math.sin(now * 10) * 0.08);
+      if (Math.random() < dt * 30) this.spark(x, y, EXOTIC_STYLE[e.kind].color, 1, 60, 0.5);
+    }
+
+    // shockwave filter
+    if (this.shock && this.shockT >= 0) {
+      this.shockT += dt;
+      this.shock.time = this.shockT;
+      if (this.shockT > 1.4) {
+        this.shockT = -1;
+        this.root.filters = [];
+      }
+    }
+
+    // screen shake
+    if (this.shake > 0.1) {
+      this.root.position.set((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
+      this.shake *= Math.pow(0.02, dt);
+    } else {
+      this.root.position.set(0, 0);
+    }
+  }
+
+  // ---------------------------------------------------------------- ring
+
+  slotPos(i: number): { x: number; y: number; a: number } {
+    const a = -Math.PI / 2 + (i / SLOTS) * Math.PI * 2;
+    return { x: this.cx + Math.cos(a) * this.R, y: this.cy + Math.sin(a) * this.R, a };
+  }
+
+  private drawRing(v: RenderView): void {
+    const g = this.ringG;
+    const R = this.R;
+    g.clear();
+    // beam pipe
+    g.circle(this.cx, this.cy, R).stroke({ width: Math.max(6, R * 0.06), color: 0x121a3d, alpha: 1 });
+    g.circle(this.cx, this.cy, R).stroke({ width: 1.5, color: 0x5a78ff, alpha: 0.55 });
+    g.circle(this.cx, this.cy, R * 1.075).stroke({ width: 1, color: 0x2a3880, alpha: 0.5 });
+    g.circle(this.cx, this.cy, R * 0.925).stroke({ width: 1, color: 0x2a3880, alpha: 0.5 });
+    // ticks
+    for (let k = 0; k < 72; k++) {
+      const a = (k / 72) * Math.PI * 2;
+      const r1 = R * 1.1, r2 = R * (k % 6 === 0 ? 1.16 : 1.13);
+      g.moveTo(this.cx + Math.cos(a) * r1, this.cy + Math.sin(a) * r1).lineTo(this.cx + Math.cos(a) * r2, this.cy + Math.sin(a) * r2);
+    }
+    g.stroke({ width: 1, color: 0x3a4a9a, alpha: 0.5 });
+    // interaction point marker
+    const ip = this.slotPos(0);
+    g.circle(ip.x, ip.y, R * 0.2).stroke({ width: 1, color: 0xc77dff, alpha: 0.35 });
+
+    const heatHot = v.heatRatio > 1;
+    const blink = Math.sin(performance.now() / 120) > 0;
+    for (let i = 0; i < SLOTS; i++) {
+      const node = this.slotNodes[i];
+      const sl = v.slots[i];
+      const p = this.slotPos(i);
+      const quenched = !!sl && sl.q > v.simTime;
+      const sel = v.selectedSlot === i;
+      const key = `${sl?.t}|${sl?.l}|${quenched && blink}|${sel}|${R.toFixed(0)}|${v.slotStats[i]?.bonus.toFixed(2)}`;
+      node.c.position.set(p.x, p.y);
+      node.c.rotation = p.a + Math.PI / 2;
+      const w = R * 0.34, h = R * 0.15;
+      node.c.hitArea = new Rectangle(-w * 0.6, -h * 1.4, w * 1.2, h * 2.8);
+      if (node.key === key) continue;
+      node.key = key;
+      const gg = node.g;
+      gg.clear();
+      if (!sl) {
+        gg.roundRect(-w / 2, -h / 2, w, h, h * 0.35).stroke({ width: 1, color: sel ? 0xffffff : 0x3a4a9a, alpha: sel ? 0.9 : 0.6 });
+        gg.moveTo(-4, 0).lineTo(4, 0).moveTo(0, -4).lineTo(0, 4).stroke({ width: 1.5, color: 0x5a78ff, alpha: 0.7 });
+        node.glow.visible = false;
+        node.label.text = '';
+        continue;
+      }
+      const def = COMP_BY_ID[sl.t];
+      const col = quenched ? (blink ? 0xff2d2d : 0x661111) : def.color;
+      gg.roundRect(-w / 2, -h / 2, w, h, h * 0.35).fill({ color: 0x0b1030, alpha: 0.95 });
+      gg.roundRect(-w / 2, -h / 2, w, h, h * 0.35).stroke({ width: 2, color: col, alpha: 1 });
+      // stripes hint at the component type
+      if (sl.t === 'dipole') gg.rect(-w * 0.4, -h * 0.18, w * 0.8, h * 0.36).fill({ color: col, alpha: 0.35 });
+      if (sl.t === 'quad') for (const s of [-1, 1]) gg.circle(s * w * 0.22, 0, h * 0.22).fill({ color: col, alpha: 0.45 });
+      if (sl.t === 'rf') for (let k = -2; k <= 2; k++) gg.circle(k * w * 0.16, 0, h * 0.16).stroke({ width: 1.5, color: col, alpha: 0.7 });
+      if (sl.t === 'cryo') gg.star(0, 0, 6, h * 0.36, h * 0.12).fill({ color: col, alpha: 0.55 });
+      if (sl.t === 'detector') gg.circle(0, 0, h * 0.3).stroke({ width: 2, color: col, alpha: 0.8 });
+      if (sel) gg.roundRect(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8, h * 0.5).stroke({ width: 2, color: 0xffffff, alpha: 0.9 });
+      if ((v.slotStats[i]?.bonus ?? 1) > 1.01) gg.circle(w / 2 - 3, -h / 2 + 3, 3).fill({ color: 0xffd43b });
+      node.glow.visible = true;
+      node.glow.tint = col;
+      node.glow.alpha = quenched ? 0.9 : 0.35 + Math.min(0.4, sl.l / 60) + (heatHot ? 0.1 : 0);
+      node.glow.scale.set((w * 1.4) / 128, (h * 3) / 128);
+      node.label.text = `${sl.l}`;
+      node.label.style.fontSize = Math.max(9, h * 0.55);
+      node.label.position.set(0, h * 0.95);
+      node.label.rotation = 0;
+    }
+    this.ringG.alpha = 1;
+  }
+
+  // ---------------------------------------------------------------- floaters
+
+  private syncFloaters(v: RenderView): void {
+    const isos = (Object.keys(ISOTOPES) as Iso[]).filter((k) => k !== 'p' && v.stocks[k] >= 1);
+    const counts = isos.map((k) => Math.min(5, Math.ceil(Math.log10(1 + v.stocks[k]))));
+    const key = isos.map((k, i) => k + counts[i]).join(',') + this.R.toFixed(0);
+    if (key === this.floaterKey) return;
+    this.floaterKey = key;
+    for (const f of this.floaters) f.s.destroy();
+    this.floaters = [];
+    const max = this.quality === 'low' ? 8 : 18;
+    let n = 0;
+    isos.forEach((k, i) => {
+      const iso = ISOTOPES[k];
+      for (let j = 0; j < counts[i] && n < max; j++, n++) {
+        const s = new Sprite(nucleusTex(iso.z, iso.n, 12));
+        s.anchor.set(0.5);
+        const scale = (this.R / 140) * 0.55;
+        s.scale.set(scale);
+        s.alpha = 0.95;
+        this.nucleiLayer.addChild(s);
+        this.floaters.push({ s, a: Math.random() * Math.PI * 2, r: 0.45 + Math.random() * 0.32, w: (0.15 + Math.random() * 0.25) * (Math.random() < 0.5 ? -1 : 1), bob: Math.random() * 6 });
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------- fx
+
+  private take(tex: Texture): Sprite {
+    const s = this.pool.pop() ?? new Sprite();
+    s.texture = tex;
+    s.anchor.set(0.5);
+    s.alpha = 1;
+    s.rotation = 0;
+    s.scale.set(1);
+    s.tint = 0xffffff;
+    s.blendMode = 'add';
+    s.visible = true;
+    this.fxLayer.addChild(s);
+    return s;
+  }
+
+  private release(s: Sprite): void {
+    s.visible = false;
+    s.removeFromParent();
+    if (this.pool.length < 400) this.pool.push(s);
+    else s.destroy();
+  }
+
+  private particleCap(): number {
+    return this.quality === 'low' ? 80 : this.quality === 'med' ? 220 : 380;
+  }
+
+  private add(p: Omit<Particle, 'life'>): void {
+    if (this.particles.length >= this.particleCap()) { this.release(p.s); return; }
+    this.particles.push({ ...p, life: 0 });
+  }
+
+  spark(x: number, y: number, color: number, n: number, speed = 220, life = 0.6): void {
+    for (let i = 0; i < n; i++) {
+      const s = this.take(streakTex());
+      const a = Math.random() * Math.PI * 2;
+      const v = speed * (0.4 + Math.random() * 0.8);
+      s.position.set(x, y);
+      s.rotation = a;
+      s.tint = color;
+      const sc = (this.R / 140) * (0.25 + Math.random() * 0.3);
+      s.scale.set(sc);
+      this.add({ s, max: life * (0.6 + Math.random() * 0.6), vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 0.05, grow: 0, baseScale: sc, fade: true });
+    }
+  }
+
+  flash(x: number, y: number, color: number, size: number, life = 0.35): void {
+    const s = this.take(glowTex());
+    s.position.set(x, y);
+    s.tint = color;
+    const sc = size / 128;
+    s.scale.set(sc);
+    this.add({ s, max: life, vx: 0, vy: 0, drag: 1, grow: 1.2, baseScale: sc, fade: true });
+  }
+
+  ring(x: number, y: number, color: number, size: number, life = 0.6): void {
+    const s = this.take(ringTex());
+    s.position.set(x, y);
+    s.tint = color;
+    const sc = size / 256;
+    s.scale.set(sc);
+    this.add({ s, max: life, vx: 0, vy: 0, drag: 1, grow: 3.5, baseScale: sc, fade: true });
+  }
+
+  /** A fusion event at the interaction point; the product nucleus spirals into the core. */
+  collision(color: number, product: Iso | null, big = false): void {
+    const ip = this.slotPos(0);
+    const R = this.R;
+    this.flash(ip.x, ip.y, color, R * (big ? 0.9 : 0.55));
+    this.flash(ip.x, ip.y, 0xffffff, R * 0.25, 0.2);
+    this.spark(ip.x, ip.y, color, this.quality === 'low' ? 4 : big ? 16 : 8, R * 1.8);
+    if (big) this.ring(ip.x, ip.y, color, R * 0.3, 0.5);
+    if (product && this.quality !== 'low') {
+      const iso = ISOTOPES[product];
+      const s = this.take(nucleusTex(iso.z, iso.n, 12));
+      s.blendMode = 'normal';
+      const sc = (R / 140) * 0.6;
+      s.scale.set(sc);
+      const spin = Math.random() < 0.5 ? 1 : -1;
+      const cx = this.cx, cy = this.cy;
+      this.add({
+        s, max: 1.0, vx: 0, vy: 0, drag: 1, grow: 0, baseScale: sc, fade: false,
+        path: (p, t) => {
+          const e = t * t * (3 - 2 * t);
+          const a = -Math.PI / 2 + spin * e * 2.2;
+          const r = R * (1 - e);
+          p.s.position.set(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+          p.s.scale.set(sc * (1 - 0.6 * e));
+          p.s.alpha = t > 0.85 ? (1 - t) / 0.15 : 1;
+        },
+        onDone: () => { this.corePulse = Math.min(1, this.corePulse + 0.25); },
+      });
+    }
+  }
+
+  /** Big hit for a tapped bunch. */
+  tapFx(onBeat: boolean, combo: number): void {
+    const col = onBeat ? (combo >= 10 ? 0xffd43b : 0x7cf2c8) : 0x8899cc;
+    this.flash(this.cx, this.cy, col, this.R * (onBeat ? 1.4 : 0.9), 0.3);
+    if (onBeat) this.ring(this.cx, this.cy, col, this.R * 0.5, 0.45);
+    this.spark(this.cx, this.cy, col, onBeat ? 12 : 5, this.R * 2.2, 0.5);
+    this.corePulse = 1;
+    if (onBeat && combo >= 5) this.shake = Math.min(10, 2 + combo * 0.2);
+  }
+
+  popup(text: string, color: number, x?: number, y?: number, size = 15, life = 1.1): void {
+    const t = this.textPool.pop() ?? new Text({ text: '', style: { fontFamily: 'Rajdhani, system-ui, sans-serif', fontWeight: '800', fill: 0xffffff, stroke: { color: 0x05060f, width: 4 } } });
+    t.text = text;
+    t.style.fill = color;
+    t.style.fontSize = size;
+    t.anchor.set(0.5);
+    t.visible = true;
+    const ip = this.slotPos(0);
+    t.position.set(x ?? ip.x + (Math.random() - 0.5) * 30, y ?? ip.y - 14);
+    this.popupLayer.addChild(t);
+    this.popups.push({ t, life: 0, max: life, vy: -34 });
+  }
+
+  quenchFx(slot: number): void {
+    const p = this.slotPos(slot);
+    this.flash(p.x, p.y, 0xff2d2d, this.R * 0.7, 0.6);
+    this.spark(p.x, p.y, 0xff6b3d, 14, this.R * 1.5, 0.7);
+    this.shake = 8;
+  }
+
+  slotFx(slot: number, color: number): void {
+    const p = this.slotPos(slot);
+    this.flash(p.x, p.y, color, this.R * 0.6, 0.4);
+    this.ring(p.x, p.y, color, this.R * 0.15, 0.5);
+    this.spark(p.x, p.y, color, 8, this.R, 0.5);
+  }
+
+  /** Celebration burst used for milestone level-ups. */
+  burstFx(color: number): void {
+    this.ring(this.cx, this.cy, color, this.R * 0.6, 0.7);
+    this.spark(this.cx, this.cy, color, 18, this.R * 2.5, 0.8);
+  }
+
+  // ---------------------------------------------------------------- exotic
+
+  spawnExotic(kind: ExoticKind): void {
+    const st = EXOTIC_STYLE[kind];
+    const root = new Container();
+    const glow = new Sprite(glowTex());
+    glow.anchor.set(0.5);
+    glow.tint = st.color;
+    glow.blendMode = 'add';
+    glow.scale.set(0.9);
+    const head = new Sprite(glowTex());
+    head.anchor.set(0.5);
+    head.tint = 0xffffff;
+    head.blendMode = 'add';
+    const label = new Text({ text: st.label, style: { fontFamily: 'Rajdhani, system-ui, sans-serif', fontSize: 20, fontWeight: '800', fill: 0x05060f } });
+    label.anchor.set(0.5);
+    root.addChild(glow, head, label);
+    root.eventMode = 'static';
+    root.cursor = 'pointer';
+    root.hitArea = new Circle(0, 0, 44);
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    const ex: Exotic = { root, kind, t: 0, dur: 8, y0: this.cy - this.R * 0.2 + (Math.random() - 0.5) * this.R, dir, caught: false };
+    root.on('pointerdown', () => {
+      if (ex.caught) return;
+      ex.caught = true;
+      const x = root.x, y = root.y;
+      this.flash(x, y, st.color, 180, 0.5);
+      this.ring(x, y, st.color, 60, 0.7);
+      this.spark(x, y, st.color, 24, 300, 0.8);
+      this.shake = 6;
+      this.onExoticCatch(kind);
+    });
+    this.exoticLayer.addChild(root);
+    this.exotics.push(ex);
+  }
+
+  // ---------------------------------------------------------------- cinematic
+
+  /** Nucleons swirl in from the edges and fuse into the new element. */
+  playDiscovery(z: number, n: number, color: number): Promise<void> {
+    return new Promise((resolve) => {
+      const W = this.W, H = this.H;
+      const cx = W / 2, cy = H * 0.42;
+      const dim = new Graphics().rect(0, 0, W, H).fill({ color: 0x000000 });
+      dim.alpha = 0;
+      this.cine.addChild(dim);
+      const parts: Sprite[] = [];
+      const count = Math.min(z + n, 60);
+      const zShown = Math.round((z / (z + n)) * count);
+      for (let i = 0; i < count; i++) {
+        const s = new Sprite(i < zShown ? nucleusTex(1, 0, 16) : nucleusTex(0, 1, 16));
+        s.anchor.set(0.5);
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.max(W, H) * (0.6 + Math.random() * 0.3);
+        (s as Sprite & { a0: number; r0: number }).a0 = a;
+        (s as Sprite & { a0: number; r0: number }).r0 = r;
+        s.position.set(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+        this.cine.addChild(s);
+        parts.push(s);
+      }
+      const nuc = new Sprite(nucleusTex(z, n, 18));
+      nuc.anchor.set(0.5);
+      nuc.position.set(cx, cy);
+      nuc.scale.set(0);
+      this.cine.addChild(nuc);
+      let t = 0;
+      let fused = false;
+      const tick = (tk: { deltaMS: number }) => {
+        const dt = tk.deltaMS / 1000;
+        t += dt;
+        dim.alpha = Math.min(0.78, t * 2.5);
+        const ft = Math.min(1, t / 1.5);
+        const e = 1 - Math.pow(1 - ft, 3);
+        for (const s of parts as (Sprite & { a0: number; r0: number })[]) {
+          const a = s.a0 + e * 4.5;
+          const r = s.r0 * (1 - e);
+          s.position.set(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+          s.scale.set(0.5 + 0.5 * (1 - e));
+        }
+        if (!fused && t >= 1.5) {
+          fused = true;
+          for (const s of parts) s.destroy();
+          this.flashAt(cx, cy, color, 600);
+          this.flashAt(cx, cy, 0xffffff, 260);
+          this.ring(cx, cy, color, 120, 0.9);
+          this.ring(cx, cy, 0xffffff, 60, 0.6);
+          this.spark(cx, cy, color, 40, 520, 1.1);
+          this.shake = 14;
+          this.startShockwave(cx, cy);
+        }
+        if (fused) {
+          const k = Math.min(1, (t - 1.5) / 0.35);
+          const over = Math.sin(k * Math.PI) * 0.35;
+          const target = Math.min(1.6, 140 / (nuc.texture.width || 140));
+          nuc.scale.set(target * (k + over));
+          nuc.rotation += dt * 0.4;
+        }
+        if (t >= 2.3) {
+          this.app.ticker.remove(tick);
+          resolve();
+          // fade the stage overlay out behind the DOM card
+          let f = 0;
+          const out = (tk2: { deltaMS: number }) => {
+            f += tk2.deltaMS / 1000;
+            dim.alpha = 0.78 * (1 - f / 0.5);
+            nuc.alpha = 1 - f / 0.5;
+            if (f >= 0.5) {
+              this.app.ticker.remove(out);
+              dim.destroy();
+              nuc.destroy();
+            }
+          };
+          this.app.ticker.add(out);
+        }
+      };
+      this.app.ticker.add(tick);
+    });
+  }
+
+  private flashAt(x: number, y: number, color: number, size: number): void {
+    const s = this.take(glowTex());
+    s.removeFromParent();
+    this.cine.addChild(s);
+    s.position.set(x, y);
+    s.tint = color;
+    const sc = size / 128;
+    s.scale.set(sc);
+    this.particles.push({ s, life: 0, max: 0.8, vx: 0, vy: 0, drag: 1, grow: 1.5, baseScale: sc, fade: true });
+  }
+
+  private startShockwave(x: number, y: number): void {
+    if (this.quality !== 'high') return;
+    this.shock ??= new ShockwaveFilter({ center: { x, y }, amplitude: 22, wavelength: 140, speed: 700, brightness: 1.15, radius: -1 });
+    this.shock.center = { x, y };
+    this.shock.time = 0;
+    this.shockT = 0;
+    this.root.filters = [this.shock];
+  }
+
+  /** Core colour from the heaviest discovered element. */
+  static coreColorFor(sym: string): number {
+    const m: Record<string, number> = { H: 0xff5c8a, He: 0xffd166, C: 0x7cf2c8, N: 0x5cc8ff, O: 0xa78bff, Li: 0xff7ce6, B: 0xff9f5c, Be: 0x9cff7c };
+    return m[sym] ?? 0xffffff;
+  }
+
+  get beatPeriod(): number { return BEAT; }
+}

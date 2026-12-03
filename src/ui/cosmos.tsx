@@ -1,0 +1,83 @@
+import { useState } from 'preact/hooks';
+import { fmtEnergy, fmtNum } from '../core/format';
+import { canCollapse, COLLAPSE_BASE, stardustGain } from '../core/rules';
+import { PERKS, PERK_BY_ID } from '../data/perks';
+import { game } from '../game';
+import { IconDust } from './icons';
+
+export function CosmosPanel() {
+  const s = game.s;
+  const [sel, setSel] = useState<string>('core');
+  const gain = stardustGain(s);
+  const ready = canCollapse(s);
+  const p = PERK_BY_ID[sel];
+  const lvl = s.perks[sel] ?? 0;
+  const linked = !p.links.length || p.links.some((q) => (s.perks[q] ?? 0) > 0);
+  const maxed = lvl >= p.max;
+  const cost = p.cost(lvl);
+
+  return (
+    <>
+      <div class="sec-h">
+        <div>
+          <h2>Cosmos</h2>
+          <div class="sub">Collapses so far: {s.collapses}</div>
+        </div>
+        <span class="dust num"><IconDust />{fmtNum(s.stardust)}</span>
+      </div>
+      <div class="collapse-card">
+        <h3>Stellar Collapse</h3>
+        <p>
+          Your star runs out of fuel and its core collapses. You lose this run's energy, reactions, collider and research.
+          You keep discoveries, Quarks and scientists, and gain <b>Stardust</b> for permanent perks.
+        </p>
+        <div class="kv">
+          <span>Requires</span><span style={{ color: s.discovered.includes('O') ? 'var(--mint)' : 'var(--amber)' }}>Oxygen discovered {s.discovered.includes('O') ? '✓' : '✗'}</span>
+          <span>Energy this run</span><span>{fmtEnergy(s.runEnergy)}</span>
+          <span>Stardust if you collapse now</span><span style={{ color: '#ffe8a3' }}>+{fmtNum(gain)}</span>
+        </div>
+        {!ready && s.discovered.includes('O') && <p style={{ margin: '0 0 8px' }}>Needs at least {fmtEnergy(COLLAPSE_BASE)} made this run.</p>}
+        <button class={`buy wide ${ready ? 'ok gold' : ''}`} onClick={() => ready && game.showModal({ k: 'collapse' })}>
+          <span class="x">{ready ? 'Collapse the star' : 'Not ready'}</span>
+          {ready && <span class="c num">+{fmtNum(gain)} ✦</span>}
+        </button>
+      </div>
+
+      <div class="sec-h"><div><h2>Constellation</h2><div class="sub">Light stars connected to ones you've already lit.</div></div></div>
+      <div class="constellation">
+        <svg viewBox="0 0 100 90" preserveAspectRatio="none">
+          {PERKS.flatMap((a) => a.links.map((b) => {
+            const q = PERK_BY_ID[b];
+            const lit = (s.perks[a.id] ?? 0) > 0 && (s.perks[b] ?? 0) > 0;
+            return <line key={a.id + b} x1={a.x * 100} y1={a.y * 90} x2={q.x * 100} y2={q.y * 90} stroke={lit ? '#ffe8a3' : 'rgba(255,232,163,0.2)'} stroke-width={lit ? 1.6 : 1} vector-effect="non-scaling-stroke" />;
+          }))}
+        </svg>
+        {PERKS.map((q) => {
+          const l = s.perks[q.id] ?? 0;
+          const can = (!q.links.length || q.links.some((x) => (s.perks[x] ?? 0) > 0)) && l < q.max && s.stardust >= q.cost(l);
+          return (
+            <button key={q.id} class={`star ${l > 0 ? 'lit' : ''} ${can ? 'avail' : ''} ${sel === q.id ? 'sel' : ''}`} style={{ left: `${q.x * 100}%`, top: `${q.y * 100}%` }} onClick={() => setSel(q.id)}>
+              <span class="o" />
+              <span class="lbl">{q.star}</span>
+              {l > 0 && <span class="lvl num">{l}/{q.max}</span>}
+            </button>
+          );
+        })}
+      </div>
+      <div class="detail" style={{ marginTop: '10px', borderColor: 'rgba(255,232,163,0.4)' }}>
+        <div class="row">
+          <h3 class="grow" style={{ color: '#ffe8a3' }}>{p.name}</h3>
+          <span class="pill">{p.star} · {lvl}/{p.max}</span>
+        </div>
+        <p>{p.desc(lvl)}</p>
+        {!linked && <p style={{ color: 'var(--amber)' }}>Light a connected star first: {p.links.map((x) => PERK_BY_ID[x].name).join(' or ')}.</p>}
+        {!maxed && (
+          <button class={`buy wide ${linked && s.stardust >= cost ? 'ok gold' : ''}`} onClick={() => game.buyPerk(sel)}>
+            <span class="x">{lvl ? 'Brighten' : 'Light star'}</span>
+            <span class="c num"><IconDust />{cost}</span>
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
