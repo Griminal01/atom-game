@@ -25,6 +25,7 @@ export interface Mods {
   exoticFreq: number;
   spallation: boolean;
   massiveStar: boolean; // Massive Star perk: carbon burning and beyond
+  photo: number; // multiplier on iron photodisintegration losses (<1 is good)
   costDiscount: number; // multiplier on channel costs
   compDiscount: number; // multiplier on component place/upgrade costs
   adjacency: number; // scales the bonus part of neighbour bonuses (1.25 → 1 + 0.25·adjacency)
@@ -52,6 +53,7 @@ export function baseMods(): Mods {
     exoticFreq: 1,
     spallation: false,
     massiveStar: false,
+    photo: 1,
     costDiscount: 1,
     compDiscount: 1,
     adjacency: 1,

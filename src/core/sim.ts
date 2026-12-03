@@ -2,7 +2,7 @@ import { CHANNELS, CNO_C_TO_N, type ChannelId } from '../data/channels';
 import { DECAYS, ISOTOPES, type Iso } from '../data/isotopes';
 import type { Mods } from './mods';
 import {
-  DISCOVERIES, channelCapacity, channelUnlocked, colliderStats, computeMods, discoveryMult,
+  DISCOVERIES, channelCapacity, channelUnlocked, colliderStats, computeMods, discoveryMult, photoShare,
   type ColliderStats,
 } from './rules';
 import { rand, type GameState } from './state';
@@ -30,10 +30,12 @@ export interface TickResult {
   events: SimEvent[];
   /** energy released by radioactive decay this step (already included in `energy`) */
   decay: number;
+  /** energy lost to iron photodisintegration this step (already taken off `energy`) */
+  photo: number;
 }
 
 export function emptyResult(): TickResult {
-  return { energy: 0, data: 0, reactions: {}, util: {}, events: [], decay: 0 };
+  return { energy: 0, data: 0, reactions: {}, util: {}, events: [], decay: 0, photo: 0 };
 }
 
 /**
@@ -93,6 +95,23 @@ export function decay(s: GameState, dt: number, m: Mods, out: TickResult): void 
   }
 }
 
+/**
+ * The Iron Wall. A heavy iron core heats until gamma rays tear iron back into helium,
+ * absorbing 124 MeV each: a growing share of this step's output is lost, and some
+ * iron turns back into ⁴He.
+ */
+export function photodisintegrate(s: GameState, dt: number, m: Mods, out: TickResult): void {
+  const share = photoShare(s, m);
+  if (share <= 0 || out.energy <= 0) return;
+  const lost = Math.min(s.energy, out.energy * share);
+  s.energy -= lost;
+  out.energy -= lost;
+  out.photo += lost;
+  const n = s.stocks.fe56 * (1 - Math.exp(-0.01 * share * dt));
+  s.stocks.fe56 -= n;
+  s.stocks.he4 += 13 * n;
+}
+
 export function addAtoms(s: GameState, iso: Iso, amt: number): void {
   s.stocks[iso] += amt;
   // discovery counts the main isotope; D and ³He are tracked on their own
@@ -116,6 +135,7 @@ export function tick(s: GameState, dt: number, opts: TickOpts = {}): TickResult 
 
   produce(s, dt, m, c, out);
   decay(s, dt, m, out);
+  photodisintegrate(s, dt, m, out);
 
   const dData = c.dataRate * dt;
   s.data += dData;

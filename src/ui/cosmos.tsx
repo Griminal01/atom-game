@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { fmtEnergy, fmtNum } from '../core/format';
-import { canCollapse, COLLAPSE_BASE, COLLAPSE_REQUIRES, stardustGain } from '../core/rules';
+import { canCollapse, CHANDRA, COLLAPSE_BASE, COLLAPSE_REQUIRES, coreBonus, coreMass, stardustGain } from '../core/rules';
 import { ELEMENT_BY_SYM } from '../data/elements';
 import { PERKS, PERK_BY_ID } from '../data/perks';
 import { game } from '../game';
@@ -30,6 +30,7 @@ export function CosmosPanel() {
       <div class="kv">
         <span>Requires</span><span style={{ color: hasReq ? 'var(--mint)' : 'var(--amber)' }}>{ELEMENT_BY_SYM[COLLAPSE_REQUIRES].name} discovered {hasReq ? '✓' : '✗'}</span>
         <span>Energy this run</span><span>{fmtEnergy(s.runEnergy)}</span>
+        {coreMass(s) > 0 && <><span>Iron core</span><span>{coreMass(s).toFixed(2)} / {CHANDRA} M☉ · ×{coreBonus(s).toFixed(2)}</span></>}
         <span>Stardust if you collapse now</span><span style={{ color: '#ffe8a3' }}>+{fmtNum(gain)}</span>
       </div>
       {!ready && hasReq && <p style={{ margin: '0 0 8px' }}>Needs at least {fmtEnergy(COLLAPSE_BASE)} made this run.</p>}

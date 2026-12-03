@@ -339,6 +339,34 @@ export function researchAvailable(s: GameState, id: string): boolean {
   return !!r && !s.research.includes(id) && r.req.every((q) => s.research.includes(q));
 }
 
+// ---------- the Iron Wall ----------
+
+/** Chandrasekhar limit, solar masses. */
+export const CHANDRA = 1.44;
+/** Iron-group atoms per in-game solar mass of core (a game scale, tuned for pacing). */
+export const CORE_ATOMS_PER_MSUN = 5e4;
+/** Share of gross income photodisintegration eats at the limit, and past it. */
+export const PHOTO_AT_LIMIT = 0.6;
+export const PHOTO_PAST_LIMIT = 0.9;
+
+/** Iron core mass in solar masses: everything that has climbed to the top of the ladder. */
+export function coreMass(s: GameState): number {
+  return (s.stocks.ni56 + s.stocks.co56 + s.stocks.fe56) / CORE_ATOMS_PER_MSUN;
+}
+
+/** Share of energy output lost to iron photodisintegration (⁵⁶Fe + γ → 13α + 4n, −124 MeV). */
+export function photoShare(s: GameState, m: Mods): number {
+  const r = coreMass(s) / CHANDRA;
+  if (r <= 0) return 0;
+  return (r >= 1 ? PHOTO_PAST_LIMIT : PHOTO_AT_LIMIT * r * r) * m.photo;
+}
+
+/** Stardust multiplier for collapsing with a heavy iron core: ×3 at the Chandrasekhar limit. */
+export function coreBonus(s: GameState): number {
+  const r = Math.min(1, coreMass(s) / CHANDRA);
+  return 1 + 2 * r * r;
+}
+
 // ---------- prestige ----------
 
 export const COLLAPSE_BASE = 1e21;
@@ -348,7 +376,7 @@ export const STARDUST_K = 0.9;
 export function stardustGain(s: GameState, m = computeMods(s)): number {
   if (s.runEnergy < COLLAPSE_BASE) return 0;
   // coefficient tuned so a ~2 h first run yields a few dozen Stardust
-  return Math.floor(Math.pow(s.runEnergy / COLLAPSE_BASE, 0.3) * STARDUST_K * m.stardust);
+  return Math.floor(Math.pow(s.runEnergy / COLLAPSE_BASE, 0.3) * STARDUST_K * m.stardust * coreBonus(s));
 }
 
 /** Element that must be discovered before the first prestige layer opens. */

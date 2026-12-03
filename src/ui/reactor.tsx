@@ -1,6 +1,6 @@
 import { fmtEnergy, fmtMeV, fmtNum } from '../core/format';
 import {
-  barrierOf, beamCurrent, channelCapacity, channelCost, colliderStats, computeMods, discoveryMult, maxAffordable,
+  barrierOf, beamCurrent, channelCapacity, channelCost, CHANDRA, coreBonus, coreMass, photoShare, colliderStats, computeMods, discoveryMult, maxAffordable,
   MILESTONE_EVERY, nextMilestone,
 } from '../core/rules';
 import { CHANNELS, ERAS, type ChannelDef } from '../data/channels';
@@ -77,11 +77,40 @@ export function ReactorPanel() {
               </button>
             )}
             {!folded && list.map((c) => <ChannelCard key={c.id} def={c} nudge={c.id === nudgeId} />)}
+            {!folded && era.id === 'silicon' && (s.discovered.includes('Ni') || coreMass(s) > 0) && <IronCore />}
           </section>
         );
       })}
       {hidden > 0 && <div class="more-locked">+{hidden} more reaction{hidden > 1 ? 's' : ''} to discover</div>}
     </>
+  );
+}
+
+/** The Iron Wall: the core everything climbs to, and what it costs to keep it. */
+function IronCore() {
+  const s = game.s;
+  const m = computeMods(s);
+  const M = coreMass(s);
+  const r = M / CHANDRA;
+  const share = photoShare(s, m);
+  const bonus = coreBonus(s);
+  return (
+    <div class={`card iron ${r >= 1 ? 'crit' : ''}`} style={{ '--accent': '#e8590c' }}>
+      <div class="ico"><img src={nucleusDataUrl(26, 30, 7)} alt="" /></div>
+      <div class="mid">
+        <div class="name">Iron Core <span class="num" style={{ color: r >= 1 ? 'var(--red)' : 'var(--muted)', fontWeight: 600 }}>{M.toFixed(2)} / {CHANDRA} M☉</span></div>
+        <div class="eq wrap">Iron is nuclear ash: the most tightly bound nucleus. Fusing it gives nothing back.</div>
+        <div class="core-bar"><i style={{ width: `${Math.min(1, r) * 100}%` }} /><b style={{ left: '100%' }} /></div>
+        <div class="stat core-stat">
+          <span style={{ color: share > 0.01 ? 'var(--red)' : undefined }}>Photodisintegration −{Math.round(share * 100)}%{game.rate.photo > 0 ? ` (−${fmtEnergy(game.rate.photo)}/s)` : ''}</span>
+          <span class="m">collapse ×{bonus.toFixed(2)} ✦</span>
+        </div>
+        <div class="warn">{r >= 1
+          ? 'Past the Chandrasekhar limit: the core is collapsing. Stellar Collapse now pays ×3 Stardust.'
+          : 'A heavier core gets hotter: gamma rays shatter iron back into helium, eating energy. Collapse near 1.44 M☉ for up to ×3 Stardust.'}</div>
+      </div>
+      <div />
+    </div>
   );
 }
 

@@ -73,7 +73,7 @@ class Game {
   private openTabs = new Set<Tab>();
 
   /** smoothed rates for display */
-  rate = { energy: 0, data: 0, reactions: {} as Partial<Record<ChannelId, number>>, util: {} as Partial<Record<ChannelId, number>> };
+  rate = { energy: 0, data: 0, photo: 0, decay: 0, reactions: {} as Partial<Record<ChannelId, number>>, util: {} as Partial<Record<ChannelId, number>> };
   private acc = 0;
   private visAcc = 0;
   private popupE = 0;
@@ -162,6 +162,8 @@ class Game {
     const k = 0.12;
     this.rate.energy = this.rate.energy * (1 - k) + (res.energy / SIM_DT) * k;
     this.rate.data = this.rate.data * (1 - k) + (res.data / SIM_DT) * k;
+    this.rate.photo = this.rate.photo * (1 - k) + (res.photo / SIM_DT) * k;
+    this.rate.decay = this.rate.decay * (1 - k) + (res.decay / SIM_DT) * k;
     for (const c of CHANNELS) {
       const r = (res.reactions[c.id] ?? 0) / SIM_DT;
       this.rate.reactions[c.id] = (this.rate.reactions[c.id] ?? 0) * (1 - k) + r * k;

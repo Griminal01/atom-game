@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fmtEnergy, fmtNum, fmtTime } from '../core/format';
-import { canCollapse, colliderStats, computeMods, researchAvailable } from '../core/rules';
+import { canCollapse, colliderStats, computeMods, photoShare, researchAvailable } from '../core/rules';
 import { ELEMENT_BY_SYM } from '../data/elements';
 import { RESEARCH } from '../data/research';
 import { game, type Tab } from '../game';
@@ -145,6 +145,7 @@ function Pills() {
       <span class="pill">Beam <b class="num">{c.beam < 1000 ? c.beam.toFixed(2) + ' MeV' : fmtEnergy(c.beam * 1e6)}</b></span>
       <span class="pill">Lumi <b class="num">×{c.lumi.toFixed(1)}</b></span>
       <span class={`pill ${c.ratio > 1 ? 'hot' : ''}`}>Heat <b class="num">{Math.round(c.ratio * 100)}%</b></span>
+      {photoShare(s, m) > 0.02 && <span class="pill hot">Iron core <b class="num">−{Math.round(photoShare(s, m) * 100)}%</b></span>}
       {s.combo > 0 && <span class="pill combo">Resonance <b class="num">×{(1 + s.combo * 0.02).toFixed(2)}</b></span>}
       {s.buffs.filter((b) => b.until > s.time).map((b) => (
         <span class="pill buff" key={b.label}>{b.label} <b class="num">{fmtTime(b.until - s.time)}</b></span>
