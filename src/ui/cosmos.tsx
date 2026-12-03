@@ -5,11 +5,14 @@ import { ELEMENT_BY_SYM } from '../data/elements';
 import { PERKS, PERK_BY_ID, SOUTH_Y } from '../data/perks';
 import { game } from '../game';
 import { IconDust } from './icons';
+import { ExperimentsView } from './experiments';
+import { labsOpen } from '../core/experiments';
 
 export function CosmosPanel() {
   game.version.value; // subscribe: hook-state components skip parent re-renders under @preact/signals
   const s = game.s;
   const [sel, setSel] = useState<string>('core');
+  const [view, setView] = useState<'stars' | 'exp'>('stars');
   const gain = stardustGain(s);
   const ready = canCollapse(s);
   const p = PERK_BY_ID[sel];
@@ -50,6 +53,15 @@ export function CosmosPanel() {
         </div>
         <span class="dust num"><IconDust />{fmtNum(s.stardust)}</span>
       </div>
+      {labsOpen(s) && (
+        <div class="seg lab-seg" style={{ marginBottom: "10px" }}>
+          {([['stars', 'Stars'], ['exp', 'Experiments']] as const).map(([v, label]) => (
+            <button key={v} class={view === v ? 'on' : ''} onClick={() => setView(v)}>{label}</button>
+          ))}
+        </div>
+      )}
+      {view === 'exp' && labsOpen(s) ? (s.lab ? <div class="sub" style={{ margin: '10px 2px' }}>An experiment is running. Finish or leave it from the banner at the top.</div> : <ExperimentsView />) : <>
+      {s.lab && <div class="sub" style={{ margin: '0 2px 10px', color: 'var(--amber)' }}>Experiment running: Collapse and the constellation wait for your main star.</div>}
       {!starsFirst && collapseCard}
       <div class="sec-h"><div><h2>Constellation</h2><div class="sub">{s.totalStardust > 0 ? 'Light stars connected to ones you\'ve already lit. Start from Sirius.' : 'Your first Stellar Collapse earns Stardust to light these stars.'}</div></div></div>
       <div class="constellation">
@@ -89,6 +101,7 @@ export function CosmosPanel() {
         )}
       </div>
       {starsFirst && collapseCard}
+      </>}
     </>
   );
 }

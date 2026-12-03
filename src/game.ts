@@ -24,6 +24,8 @@ import { haptic, setHaptics } from './platform/haptics';
 import { loadGame, saveGame, wipeGame } from './platform/storage';
 import { Renderer } from './render/scene';
 import { tabOpen, TUT_STEPS, type TutTab } from './core/tutorial';
+import * as X from './core/experiments';
+import type { LabResult } from './core/experiments';
 
 export type Tab = 'reactor' | 'collider' | 'lab' | 'table' | 'cosmos';
 
@@ -34,7 +36,9 @@ export type Modal =
   | { k: 'settings' }
   | { k: 'intro'; page: number }
   | { k: 'collapse' }
-  | { k: 'collapsed'; gain: number };
+  | { k: 'collapsed'; gain: number }
+  | { k: 'labStart'; kind: 'exp' | 'daily'; id: string }
+  | { k: 'labDone'; result: LabResult };
 
 export interface Toast { id: number; text: string; sub?: string; color?: string; action?: { label: string; fn: () => void } }
 
@@ -141,8 +145,14 @@ class Game {
       const res = step(this.s, SIM_DT);
       this.absorb(res);
       if (res.auto) this.autoFeedback(res.auto);
+      // the main star keeps burning behind an experiment
+      if (this.s.lab) step(this.s.lab.main, SIM_DT);
     }
     this.s.lastSeen = Date.now();
+    if (this.s.lab) {
+      this.s.lab.main.lastSeen = this.s.lastSeen;
+      if (X.labStatus(this.s) !== 'running' && !this.cinematic) this.leaveLab();
+    }
     if (steps > 0) {
       this.checkGuide();
       this.pushView();
@@ -492,6 +502,42 @@ class Game {
     saveGame(this.s);
     this.pushView();
     this.showModal({ k: 'collapsed', gain });
+    this.bump();
+  }
+
+  // ------------------------------------------------------------- experiments
+
+  startLab(kind: 'exp' | 'daily', id: string): void {
+    const next = kind === 'exp' ? X.startExperiment(this.s, id) : X.startDaily(this.s);
+    if (!next) { synth.denied(); return; }
+    this.modal.value = null;
+    this.swapState(next);
+    synth.collapse();
+    haptic.discovery();
+    this.renderer.burstFx(0x7cf2c8);
+    const name = kind === 'exp' ? X.EXPERIMENT_BY_ID[id].name : 'Daily Experiment';
+    this.toast(`${name} started`, 'Your main star keeps burning in the background', '#7cf2c8');
+  }
+
+  /** Close the sandbox (goal reached, time up, or the player left). */
+  leaveLab(): void {
+    const out = X.endLab(this.s);
+    if (!out) return;
+    this.modal.value = null;
+    this.swapState(out.main);
+    this.showModal({ k: 'labDone', result: out.result });
+    if (out.result.status === 'won' || out.result.status === 'done') { synth.discovery(); haptic.discovery(); }
+  }
+
+  private swapState(next: GameState): void {
+    this.s = next;
+    this.rate = { energy: 0, data: 0, photo: 0, decay: 0, reactions: {}, util: {} };
+    this.slot.value = null;
+    this.moveFrom.value = null;
+    this.renderer.setRings(this.s.rings, false);
+    this.openTab('reactor');
+    saveGame(this.s);
+    this.pushView();
     this.bump();
   }
 

@@ -366,3 +366,28 @@ textarea { width: 100%; height: 90px; border-radius: 12px; background: rgba(0, 0
 .sky-lbl { position: absolute; right: 10px; transform: translateY(-130%); font-family: var(--display); font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 232, 163, 0.45); pointer-events: none; }
 .sci.away { opacity: 0.55; }
 .sci.away .face { filter: grayscale(1); }
+
+/* ---------- experiments ---------- */
+.goal.labbar { border-color: rgba(124, 242, 200, 0.55); box-shadow: 0 0 18px rgba(124, 242, 200, 0.16); }
+.goal.labbar .tile { border-style: solid; border-color: var(--mint); color: var(--mint); font-size: 18px; }
+.goal.labbar .bar i { background: linear-gradient(90deg, #4fd1c5, var(--mint)); }
+.goal .leave { flex: none; font-family: var(--display); font-weight: 700; font-size: 11px; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line-2); color: var(--muted); }
+.goal .leave.sure { border-color: var(--red); color: var(--red); }
+.exp { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+.exp .n { font-family: var(--display); font-weight: 700; font-size: 14px; }
+.exp .y { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
+.exp .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 11.5px; margin: 10px 0; }
+.exp .kv span:nth-child(odd) { color: var(--muted); }
+.exp .kv svg { width: 12px; height: 12px; vertical-align: -2px; margin-right: 2px; }
+.exp.daily { border-color: rgba(124, 242, 200, 0.45); background: linear-gradient(160deg, rgba(124, 242, 200, 0.1), var(--panel)); }
+.exp.done { border-color: rgba(124, 242, 200, 0.3); }
+.exp.locked { opacity: 0.5; }
+.exp .pill.ok { color: var(--mint); }
+.exp .mods { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.exp .mod { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; border: 1px solid; }
+.exp .mod.good { color: var(--mint); border-color: rgba(124, 242, 200, 0.4); }
+.exp .mod.bad { color: #ff8f8f; border-color: rgba(255, 110, 110, 0.4); }
+.exp .hist { display: flex; align-items: flex-end; gap: 4px; height: 34px; margin-bottom: 10px; }
+.exp .hist i { flex: 1; background: rgba(124, 242, 200, 0.3); border-radius: 3px 3px 0 0; }
+.exp .hist i.now { background: var(--mint); }
+.lab-note { margin: 10px 2px 0; font-size: 11.5px; color: var(--amber); }

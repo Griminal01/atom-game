@@ -6,6 +6,7 @@ import { CATEGORY_COLOR, ELEMENT_BY_SYM, ORIGIN_LABEL } from '../data/elements';
 import { game, type Modal } from '../game';
 import { nucleusDataUrl } from '../render/textures';
 import { IconBolt, IconData, IconDust, IconQuark } from './icons';
+import { LabDone, LabStart } from './experiments';
 
 export function Modals() {
   game.version.value;
@@ -31,6 +32,8 @@ function Body({ m }: { m: Modal }) {
     case 'intro': return <Intro page={m.page} />;
     case 'collapse': return <CollapseConfirm />;
     case 'collapsed': return <Collapsed gain={m.gain} />;
+    case 'labStart': return <LabStart kind={m.kind} id={m.id} />;
+    case 'labDone': return <LabDone result={m.result} />;
   }
 }
 

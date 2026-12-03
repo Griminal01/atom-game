@@ -62,7 +62,7 @@ export function ventSlot(s: GameState, slot: number): boolean {
 
 export function buyResearch(s: GameState, id: string): boolean {
   const r = RESEARCH_BY_ID[id];
-  if (!r || !researchAvailable(s, id) || s.data < r.cost) return false;
+  if (!r || !researchAvailable(s, id) || s.data < r.cost || computeMods(s).noResearch) return false;
   s.data -= r.cost;
   s.research.push(id);
   return true;
@@ -95,7 +95,7 @@ export function buyRefinement(s: GameState, id: string, count = 1): number {
 /** Publish a paper: Data → +1 Quark and a permanent energy bonus. Returns the title, or null. */
 export function publishPaper(s: GameState): string | null {
   const cost = paperCost(s.papers);
-  if (s.data < cost) return null;
+  if (s.data < cost || s.lab) return null;
   s.data -= cost;
   const title = PAPER_TITLES[s.papers % PAPER_TITLES.length];
   s.papers += 1;
@@ -111,7 +111,7 @@ export function scientistAvailable(s: GameState, id: string): boolean {
 
 export function recruitScientist(s: GameState, id: string): boolean {
   const sc = SCIENTIST_BY_ID[id];
-  if (!sc || (s.scientists[id] ?? 0) > 0 || s.quarks < sc.recruitQuarks || !scientistAvailable(s, id)) return false;
+  if (!sc || s.lab || (s.scientists[id] ?? 0) > 0 || s.quarks < sc.recruitQuarks || !scientistAvailable(s, id)) return false;
   s.quarks -= sc.recruitQuarks;
   s.scientists[id] = 1;
   return true;
@@ -120,7 +120,7 @@ export function recruitScientist(s: GameState, id: string): boolean {
 export function levelScientist(s: GameState, id: string): boolean {
   const sc = SCIENTIST_BY_ID[id];
   const l = s.scientists[id] ?? 0;
-  if (!sc || l <= 0) return false;
+  if (!sc || l <= 0 || s.lab) return false;
   const cost = sc.levelCost(l);
   if (s.data < cost) return false;
   s.data -= cost;
@@ -131,7 +131,7 @@ export function levelScientist(s: GameState, id: string): boolean {
 export function buyPerk(s: GameState, id: string): boolean {
   const p = PERK_BY_ID[id];
   const l = s.perks[id] ?? 0;
-  if (!p || l >= p.max) return false;
+  if (!p || l >= p.max || s.lab) return false;
   if (p.links.length && !p.links.some((q) => (s.perks[q] ?? 0) > 0)) return false;
   const cost = p.cost(l);
   if (s.stardust < cost) return false;

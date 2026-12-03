@@ -12,6 +12,7 @@ import { Modals } from './modals';
 import { ReactorPanel } from './reactor';
 import { TablePanel } from './table';
 import { HoyleGame } from './hoyle';
+import { LabBar } from './experiments';
 import { pillsOpen, tabOpen, tutStep, TUT_DONE } from '../core/tutorial';
 
 export function App() {
@@ -41,7 +42,7 @@ export function App() {
     <>
       <div class="hud" ref={hud}>
         <Hud />
-        {game.s.tut < TUT_DONE ? <Guide /> : <Goal />}
+        {game.s.lab ? <LabBar /> : game.s.tut < TUT_DONE ? <Guide /> : <Goal />}
         {pillsOpen(game.s) && <Pills />}
       </div>
       <Toasts />

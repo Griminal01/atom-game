@@ -42,6 +42,7 @@ export function LabPanel() {
           </button>
         ))}
       </div>
+      {s.lab && <div class="lab-note">{computeMods(s).noResearch ? 'Grant Freeze: no research can be bought in this experiment.' : 'Experiment running: papers and scientists wait for your main star.'}</div>}
       {view === 'tree' && <TreeView />}
       {view === 'refine' && <RefineView />}
       {view === 'staff' && <StaffView />}

@@ -40,6 +40,9 @@ export function migrate(raw: Partial<GameState>): GameState {
   s.stats = { ...fresh.stats, ...raw.stats };
   s.made = { ...raw.made };
   s.refine = { ...raw.refine };
+  s.expDone = { ...raw.expDone };
+  s.daily = { ...fresh.daily, ...raw.daily };
+  s.lab = raw.lab ? { ...raw.lab, main: migrate(raw.lab.main) } : null;
   // rings can grow between versions: pad with empty slots, never drop built ones
   s.slots = [...(raw.slots ?? fresh.slots)];
   while (s.slots.length < fresh.slots.length) s.slots.push(null);
@@ -55,9 +58,12 @@ export interface OfflineReport {
 
 /** Catch up time spent away, using the same tick as live play in coarse steps. */
 export function applyOffline(s: GameState, now = Date.now()): OfflineReport | null {
+  // the main run keeps burning behind an experiment; a Daily only runs while you watch
+  const main = s.lab ? applyOffline(s.lab.main, now) : null;
+  if (s.lab?.kind === 'daily') { s.lastSeen = now; return main; }
   const away = (now - s.lastSeen) / 1000;
   s.lastSeen = now;
-  if (away < 30) return null;
+  if (away < 30) return main;
   const cap = computeMods(s).offlineCapH * 3600;
   const seconds = Math.min(away, cap);
   const steps = Math.min(2000, Math.ceil(seconds));

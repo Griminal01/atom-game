@@ -2,6 +2,7 @@ import { CHANNELS, type ChannelId } from '../data/channels';
 import type { CompType } from '../data/components';
 import { RING_SLOTS } from '../data/components';
 import { ISO_LIST, type Iso } from '../data/isotopes';
+import type { DailyRecord, LabRun } from './experiments';
 
 export interface Slot {
   t: CompType;
@@ -74,6 +75,11 @@ export interface GameState {
   rings: number;
   /** guided-start step reached (see core/tutorial.ts); TUT_DONE once finished */
   tut: number;
+  /** experiments beaten: id → best time (sim seconds) */
+  expDone: Record<string, number>;
+  daily: DailyRecord;
+  /** set while this state is an Experiment sandbox; holds the main run */
+  lab: LabRun | null;
 }
 
 export const SAVE_VERSION = 1;
@@ -133,6 +139,9 @@ export function newGame(now = Date.now()): GameState {
     stats: { taps: 0, hoylePerfect: 0, exotics: 0, quenches: 0, reactions: 0 },
     seenIntro: false,
     tut: 0,
+    expDone: {},
+    daily: { best: 0, day: -1, dayBest: 0, history: [] },
+    lab: null,
     rings: 1,
   };
 }

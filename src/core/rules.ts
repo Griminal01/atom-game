@@ -3,6 +3,7 @@ import { BASE_COOLING, COMP_BY_ID, RINGS, isIP, ringOf, type CompType } from '..
 import { PERKS } from '../data/perks';
 import { PAPER_ENERGY, REFINEMENTS, REFINE_UNLOCK, paperCost } from '../data/refinements';
 import { RESEARCH, RESEARCH_BY_ID } from '../data/research';
+import { labMods } from './experiments';
 import { SCIENTISTS } from '../data/scientists';
 import { baseMods, type Mods } from './mods';
 import type { GameState } from './state';
@@ -85,6 +86,7 @@ export function computeMods(s: GameState): Mods {
     const l = s.perks[p.id] ?? 0;
     if (l > 0) p.apply(m, l);
   }
+  labMods(s, m);
   for (const b of s.buffs) {
     if (b.until <= s.time) continue;
     if (b.k === 'energy') m.energy *= b.mult;
@@ -383,7 +385,7 @@ export function stardustGain(s: GameState, m = computeMods(s)): number {
 export const COLLAPSE_REQUIRES = 'O';
 
 export function canCollapse(s: GameState): boolean {
-  return s.discovered.includes(COLLAPSE_REQUIRES) && stardustGain(s) >= 1;
+  return !s.lab && s.discovered.includes(COLLAPSE_REQUIRES) && stardustGain(s) >= 1;
 }
 
 export const ALL_CHANNEL_IDS = CHANNELS.map((c) => c.id);

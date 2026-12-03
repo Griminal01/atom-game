@@ -36,6 +36,7 @@ export interface Mods {
   autoUpgrade: boolean; // PID Autotune: upgrades components, holding heat under 95%
   autoResearch: boolean; // Grant Committee: buys affordable research
   autoHoyle: boolean; // Resonance Lock-in: missed Hoyle windows resolve as Good
+  noResearch: boolean; // Grant Freeze experiment
 }
 
 export function baseMods(): Mods {
@@ -66,5 +67,6 @@ export function baseMods(): Mods {
     autoUpgrade: false,
     autoResearch: false,
     autoHoyle: false,
+    noResearch: false,
   };
 }
