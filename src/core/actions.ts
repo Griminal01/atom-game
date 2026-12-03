@@ -103,9 +103,15 @@ export function publishPaper(s: GameState): string | null {
   return title;
 }
 
+/** A scientist joins once their element has been discovered (ever). */
+export function scientistAvailable(s: GameState, id: string): boolean {
+  const u = SCIENTIST_BY_ID[id]?.unlock;
+  return !u || s.discovered.includes(u);
+}
+
 export function recruitScientist(s: GameState, id: string): boolean {
   const sc = SCIENTIST_BY_ID[id];
-  if (!sc || (s.scientists[id] ?? 0) > 0 || s.quarks < sc.recruitQuarks) return false;
+  if (!sc || (s.scientists[id] ?? 0) > 0 || s.quarks < sc.recruitQuarks || !scientistAvailable(s, id)) return false;
   s.quarks -= sc.recruitQuarks;
   s.scientists[id] = 1;
   return true;

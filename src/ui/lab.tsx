@@ -6,6 +6,8 @@ import {
 import { PAPER_ENERGY, PAPER_TITLES, REFINEMENTS, REFINE_UNLOCK } from '../data/refinements';
 import { BRANCHES, BRANCH_COLOR, RESEARCH, RESEARCH_BY_ID, type Branch, type ResearchDef } from '../data/research';
 import { SCIENTISTS } from '../data/scientists';
+import { ELEMENT_BY_SYM } from '../data/elements';
+import { scientistAvailable } from '../core/actions';
 import { game } from '../game';
 import { IconData, IconQuark } from './icons';
 
@@ -19,7 +21,7 @@ export function LabPanel() {
   const s = game.s;
   const [view, setView] = useState<View>('tree');
   const refineDot = refineUnlocked(s) && (REFINEMENTS.some((r) => refineCost(s, r.id) <= s.data) || paperCost(s.papers) <= s.data);
-  const staffDot = SCIENTISTS.some((sc) => ((s.scientists[sc.id] ?? 0) === 0 ? s.quarks >= sc.recruitQuarks : s.data >= sc.levelCost(s.scientists[sc.id])));
+  const staffDot = SCIENTISTS.some((sc) => ((s.scientists[sc.id] ?? 0) === 0 ? scientistAvailable(s, sc.id) && s.quarks >= sc.recruitQuarks : s.data >= sc.levelCost(s.scientists[sc.id])));
   const treeDot = buyAllPreview(s).count > 0;
   return (
     <>
@@ -245,6 +247,20 @@ function StaffView() {
       </div>
       {SCIENTISTS.map((sc) => {
         const lvl = s.scientists[sc.id] ?? 0;
+        if (!scientistAvailable(s, sc.id)) {
+          // only tease the next one or two, so the list grows as you climb
+          const i = SCIENTISTS.filter((x) => !scientistAvailable(s, x.id)).indexOf(sc);
+          if (i > 1) return null;
+          return (
+            <div key={sc.id} class="sci locked away" style={{ '--c': sc.color }}>
+              <div class="face">?</div>
+              <div>
+                <div class="n">{sc.title}</div>
+                <div class="b">Joins when you discover {ELEMENT_BY_SYM[sc.unlock!].name}.</div>
+              </div>
+            </div>
+          );
+        }
         const recruitOk = s.quarks >= sc.recruitQuarks;
         const lvCost = sc.levelCost(lvl);
         return (

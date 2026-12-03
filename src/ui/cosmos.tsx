@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { fmtEnergy, fmtNum } from '../core/format';
 import { canCollapse, CHANDRA, COLLAPSE_BASE, COLLAPSE_REQUIRES, coreBonus, coreMass, stardustGain } from '../core/rules';
 import { ELEMENT_BY_SYM } from '../data/elements';
-import { PERKS, PERK_BY_ID } from '../data/perks';
+import { PERKS, PERK_BY_ID, SOUTH_Y } from '../data/perks';
 import { game } from '../game';
 import { IconDust } from './icons';
 
@@ -53,18 +53,20 @@ export function CosmosPanel() {
       {!starsFirst && collapseCard}
       <div class="sec-h"><div><h2>Constellation</h2><div class="sub">{s.totalStardust > 0 ? 'Light stars connected to ones you\'ve already lit. Start from Sirius.' : 'Your first Stellar Collapse earns Stardust to light these stars.'}</div></div></div>
       <div class="constellation">
-        <svg viewBox="0 0 100 90" preserveAspectRatio="none">
+        <svg viewBox="0 0 100 140" preserveAspectRatio="none">
+          <line x1="4" y1={SOUTH_Y * 140} x2="96" y2={SOUTH_Y * 140} stroke="rgba(255,232,163,0.12)" stroke-dasharray="1.5 2" vector-effect="non-scaling-stroke" />
           {PERKS.flatMap((a) => a.links.map((b) => {
             const q = PERK_BY_ID[b];
             const lit = (s.perks[a.id] ?? 0) > 0 && (s.perks[b] ?? 0) > 0;
-            return <line key={a.id + b} x1={a.x * 100} y1={a.y * 90} x2={q.x * 100} y2={q.y * 90} stroke={lit ? '#ffe8a3' : 'rgba(255,232,163,0.2)'} stroke-width={lit ? 1.6 : 1} vector-effect="non-scaling-stroke" />;
+            return <line key={a.id + b} x1={a.x * 100} y1={a.y * 140} x2={q.x * 100} y2={q.y * 140} stroke={lit ? '#ffe8a3' : 'rgba(255,232,163,0.2)'} stroke-width={lit ? 1.6 : 1} vector-effect="non-scaling-stroke" />;
           }))}
         </svg>
+        <div class="sky-lbl" style={{ top: `${SOUTH_Y * 100}%` }}>{(s.perks.massive ?? 0) > 0 ? 'Southern sky' : 'Southern sky · light Eta Carinae'}</div>
         {PERKS.map((q) => {
           const l = s.perks[q.id] ?? 0;
           const can = (!q.links.length || q.links.some((x) => (s.perks[x] ?? 0) > 0)) && l < q.max && s.stardust >= q.cost(l);
           return (
-            <button key={q.id} class={`star ${l > 0 ? 'lit' : ''} ${can ? 'avail' : ''} ${sel === q.id ? 'sel' : ''}`} style={{ left: `${q.x * 100}%`, top: `${q.y * 100}%` }} onClick={() => setSel(q.id)}>
+            <button key={q.id} class={`star ${q.y > SOUTH_Y && !(s.perks.massive ?? 0) ? 'far' : ''} ${l > 0 ? 'lit' : ''} ${can ? 'avail' : ''} ${sel === q.id ? 'sel' : ''}`} style={{ left: `${q.x * 100}%`, top: `${q.y * 100}%` }} onClick={() => setSel(q.id)}>
               <span class="o" />
               <span class="lbl">{q.star}</span>
               {l > 0 && <span class="lvl num">{l}/{q.max}</span>}

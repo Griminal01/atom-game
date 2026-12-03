@@ -93,7 +93,7 @@ function IronCore() {
   const M = coreMass(s);
   const r = M / CHANDRA;
   const share = photoShare(s, m);
-  const bonus = coreBonus(s);
+  const bonus = coreBonus(s, m);
   return (
     <div class={`card iron ${r >= 1 ? 'crit' : ''}`} style={{ '--accent': '#e8590c' }}>
       <div class="ico"><img src={nucleusDataUrl(26, 30, 7)} alt="" /></div>
@@ -106,8 +106,8 @@ function IronCore() {
           <span class="m">collapse ×{bonus.toFixed(2)} ✦</span>
         </div>
         <div class="warn">{r >= 1
-          ? 'Past the Chandrasekhar limit: the core is collapsing. Stellar Collapse now pays ×3 Stardust.'
-          : 'A heavier core gets hotter: gamma rays shatter iron back into helium, eating energy. Collapse near 1.44 M☉ for up to ×3 Stardust.'}</div>
+          ? `Past the Chandrasekhar limit: the core is collapsing. Stellar Collapse now pays ×${1 + m.coreBonus} Stardust.`
+          : `A heavier core gets hotter: gamma rays shatter iron back into helium, eating energy. Collapse near 1.44 M☉ for up to ×${1 + m.coreBonus} Stardust.`}</div>
       </div>
       <div />
     </div>

@@ -1,4 +1,8 @@
 import type { Mods } from '../core/mods';
+import { CHANNELS } from './channels';
+
+const STELLAR = CHANNELS.filter((c) => ['carbon', 'neon', 'oxygen'].includes(c.era)).map((c) => c.id);
+const SILICON = CHANNELS.filter((c) => c.era === 'silicon').map((c) => c.id);
 
 export interface ScientistDef {
   id: string;
@@ -9,6 +13,8 @@ export interface ScientistDef {
   color: string;
   initials: string;
   recruitQuarks: number;
+  /** element that must be discovered before they will join (lifetime) */
+  unlock?: string;
   /** data cost to reach level L+1 */
   levelCost: (level: number) => number;
   perk: (level: number) => string;
@@ -31,6 +37,54 @@ export const SCIENTISTS: ScientistDef[] = [
     levelCost: (l) => 80 * Math.pow(3, l),
     perk: (l) => `Triple-alpha ×${(1 + 0.5 * l).toFixed(1)}, Hoyle window +${10 * l}%`,
     apply: (m, l) => { m.channel.alpha3 *= 1 + 0.5 * l; m.hoyleWindow *= 1 + 0.1 * l; m.hoyleReward *= 1 + 0.2 * l; },
+  },
+  {
+    id: 'eddington', name: 'Arthur Eddington', years: '1882–1944', title: 'The Internal Constitution',
+    bio: 'Proposed in 1920 that stars shine by fusing hydrogen into helium, two decades before anyone knew how. Also confirmed Einstein’s bending of starlight in 1919.',
+    color: '#ffd166', initials: 'AE', recruitQuarks: 12, unlock: 'C',
+    levelCost: (l) => 120 * Math.pow(3, l),
+    perk: (l) => `All energy ×${(1 + 0.25 * l).toFixed(2)}`,
+    apply: (m, l) => { m.energy *= 1 + 0.25 * l; },
+  },
+  {
+    id: 'payne', name: 'Cecilia Payne-Gaposchkin', years: '1900–1979', title: 'Stars Are Hydrogen',
+    bio: 'Her 1925 thesis showed stars are made almost entirely of hydrogen and helium, against the consensus of the day. Later the first woman to head a Harvard department.',
+    color: '#ff8fab', initials: 'CP', recruitQuarks: 18, unlock: 'O',
+    levelCost: (l) => 200 * Math.pow(3, l),
+    perk: (l) => `Ion Source ×${(1 + 0.4 * l).toFixed(1)}, offline cap +${l} h`,
+    apply: (m, l) => { m.channel.source *= 1 + 0.4 * l; m.offlineCapH += l; },
+  },
+  {
+    id: 'lawrence', name: 'Ernest Lawrence', years: '1901–1958', title: 'The Cyclotron',
+    bio: 'Built the first cyclotron in 1931, small enough to hold in one hand. Every big accelerator since owes something to it. Lawrencium (103) is named after him.',
+    color: '#9b8cff', initials: 'EL', recruitQuarks: 20, unlock: 'Ne',
+    levelCost: (l) => 400 * Math.pow(3, l),
+    perk: (l) => `Component costs −${Math.round((1 - Math.pow(0.88, l)) * 100)}%, RF ×${(1 + 0.2 * l).toFixed(1)}`,
+    apply: (m, l) => { m.compDiscount *= Math.pow(0.88, l); m.rf *= 1 + 0.2 * l; },
+  },
+  {
+    id: 'burbidge', name: 'Margaret Burbidge', years: '1919–2020', title: 'B²FH',
+    bio: 'First author of the 1957 B²FH paper that mapped how stars build every element. Fought for years for women to use the telescopes she needed.',
+    color: '#4fd1c5', initials: 'MB', recruitQuarks: 25, unlock: 'Mg',
+    levelCost: (l) => 800 * Math.pow(3, l),
+    perk: (l) => `Carbon, neon & oxygen burning ×${(1 + 0.6 * l).toFixed(1)}`,
+    apply: (m, l) => { for (const c of STELLAR) m.channel[c] *= 1 + 0.6 * l; },
+  },
+  {
+    id: 'fowler', name: 'William Fowler', years: '1911–1995', title: 'Nuclear Astrophysics',
+    bio: 'Measured stellar reaction rates in the Kellogg lab at Caltech, turning B²FH into numbers. Nobel Prize 1983.',
+    color: '#f4a261', initials: 'WF', recruitQuarks: 30, unlock: 'Si',
+    levelCost: (l) => 1500 * Math.pow(3, l),
+    perk: (l) => `Silicon burning ×${(1 + 0.6 * l).toFixed(1)}, Coulomb barriers −${Math.round((1 - Math.pow(0.97, l)) * 100)}%`,
+    apply: (m, l) => { for (const c of SILICON) m.channel[c] *= 1 + 0.6 * l; m.barrier *= Math.pow(0.97, l); },
+  },
+  {
+    id: 'chandra', name: 'Subrahmanyan Chandrasekhar', years: '1910–1995', title: 'The Limit',
+    bio: 'Worked out on a ship to England, aged 19, that no white dwarf can be heavier than about 1.44 Suns. Ridiculed by Eddington; vindicated by the Nobel Prize in 1983.',
+    color: '#e76f51', initials: 'SC', recruitQuarks: 40, unlock: 'Ca',
+    levelCost: (l) => 3000 * Math.pow(3, l),
+    perk: (l) => `Photodisintegration −${Math.round((1 - Math.pow(0.9, l)) * 100)}%, Stardust ×${(1 + 0.1 * l).toFixed(1)}`,
+    apply: (m, l) => { m.photo *= Math.pow(0.9, l); m.stardust *= 1 + 0.1 * l; },
   },
 ];
 

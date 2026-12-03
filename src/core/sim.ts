@@ -86,7 +86,7 @@ export function decay(s: GameState, dt: number, m: Mods, out: TickResult): void 
     if (n <= 0) continue;
     s.stocks[k] -= n;
     addAtoms(s, d.into, n);
-    const e = n * d.q * eMult;
+    const e = n * d.q * eMult * m.decay;
     s.energy += e;
     s.runEnergy += e;
     s.lifetimeEnergy += e;

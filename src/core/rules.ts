@@ -362,9 +362,9 @@ export function photoShare(s: GameState, m: Mods): number {
 }
 
 /** Stardust multiplier for collapsing with a heavy iron core: ×3 at the Chandrasekhar limit. */
-export function coreBonus(s: GameState): number {
+export function coreBonus(s: GameState, m = computeMods(s)): number {
   const r = Math.min(1, coreMass(s) / CHANDRA);
-  return 1 + 2 * r * r;
+  return 1 + m.coreBonus * r * r;
 }
 
 // ---------- prestige ----------
@@ -376,7 +376,7 @@ export const STARDUST_K = 0.9;
 export function stardustGain(s: GameState, m = computeMods(s)): number {
   if (s.runEnergy < COLLAPSE_BASE) return 0;
   // coefficient tuned so a ~2 h first run yields a few dozen Stardust
-  return Math.floor(Math.pow(s.runEnergy / COLLAPSE_BASE, 0.3) * STARDUST_K * m.stardust * coreBonus(s));
+  return Math.floor(Math.pow(s.runEnergy / COLLAPSE_BASE, 0.3) * STARDUST_K * m.stardust * coreBonus(s, m));
 }
 
 /** Element that must be discovered before the first prestige layer opens. */

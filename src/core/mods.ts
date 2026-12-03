@@ -26,6 +26,8 @@ export interface Mods {
   spallation: boolean;
   massiveStar: boolean; // Massive Star perk: carbon burning and beyond
   photo: number; // multiplier on iron photodisintegration losses (<1 is good)
+  decay: number; // multiplier on radioactive decay energy
+  coreBonus: number; // collapse bonus at the Chandrasekhar limit is 1 + coreBonus
   costDiscount: number; // multiplier on channel costs
   compDiscount: number; // multiplier on component place/upgrade costs
   adjacency: number; // scales the bonus part of neighbour bonuses (1.25 → 1 + 0.25·adjacency)
@@ -54,6 +56,8 @@ export function baseMods(): Mods {
     spallation: false,
     massiveStar: false,
     photo: 1,
+    decay: 1,
+    coreBonus: 2,
     costDiscount: 1,
     compDiscount: 1,
     adjacency: 1,
