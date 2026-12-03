@@ -359,7 +359,9 @@ export function researchAvailable(s: GameState, id: string): boolean {
 export const CHANDRA = 1.44;
 /** Iron-group atoms per in-game solar mass of core (a game scale, tuned for pacing). */
 /** Iron-group atoms that make a Chandrasekhar-mass core. Mass grows with each order of magnitude. */
-export const CORE_LIMIT_ATOMS = 1e14;
+export const CORE_LIMIT_ATOMS = 1e16;
+/** >1 makes the last orders of magnitude before the limit weigh more */
+export const CORE_SHAPE = 2;
 /** Share of gross income photodisintegration eats at the limit, and past it. */
 export const PHOTO_AT_LIMIT = 0.6;
 export const PHOTO_PAST_LIMIT = 0.9;
@@ -367,12 +369,12 @@ export const PHOTO_PAST_LIMIT = 0.9;
 /** Iron core mass in solar masses: everything that has climbed to the top of the ladder. */
 /** Iron-group atoms for a core of `msun` solar masses (inverse of coreMass). */
 export function coreAtoms(msun: number): number {
-  return Math.pow(1 + CORE_LIMIT_ATOMS, msun / CHANDRA) - 1;
+  return Math.pow(1 + CORE_LIMIT_ATOMS, Math.pow(msun / CHANDRA, 1 / CORE_SHAPE)) - 1;
 }
 
 export function coreMass(s: GameState): number {
   const n = s.stocks.ni56 + s.stocks.co56 + s.stocks.fe56;
-  return (CHANDRA * Math.log10(1 + n)) / Math.log10(1 + CORE_LIMIT_ATOMS);
+  return CHANDRA * Math.pow(Math.log10(1 + n) / Math.log10(1 + CORE_LIMIT_ATOMS), CORE_SHAPE);
 }
 
 /** Share of energy output lost to iron photodisintegration (⁵⁶Fe + γ → 13α + 4n, −124 MeV). */

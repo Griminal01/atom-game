@@ -193,7 +193,7 @@ export function simulate(opts: { active?: boolean; lock?: boolean; hours?: numbe
       const runT = s.time;
       const g = stardustGain(s);
       // a player collapses once progress stalls and the gain is a real step up
-      if (s.collapses < MAX_COLLAPSES && runT > 30 * 60 && t - lastFind > 20 * 60 && g >= Math.max(5, s.totalStardust * 0.6)) {
+      if (s.collapses < MAX_COLLAPSES && runT > 30 * 60 && t - lastFind > 20 * 60 && (g >= Math.max(5, s.totalStardust * 0.6) || (runT > 4 * 3600 && g >= s.totalStardust * 0.25))) {
         const got = collapse(s);
         collapseInfo ??= { t, gain: got };
         runs.push({ t, gain: got, len: runT, reached: s.discovered[s.discovered.length - 1] });
