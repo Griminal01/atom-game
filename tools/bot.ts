@@ -88,9 +88,9 @@ function decide(s: GameState, rate: number): void {
     for (const id of ALL_CHANNEL_IDS) {
       if (s.channels[id] === 0 && channelUnlocked(s, id, m0) && channelCost(s, id, m0) < Math.max(s.energy * 0.5, rate * 60)) buyChannel(s, id);
     }
-    // ...and saves up for one that's a short wait away rather than frittering the energy
+    // ...and, in the stellar-burning era, saves up for one that's a short wait away rather than frittering the energy
     for (const id of ALL_CHANNEL_IDS) {
-      if (FAST && s.channels[id] === 0 && channelUnlocked(s, id, m0) && channelCost(s, id, m0) < rate * 1800) {
+      if (FAST && m0.massiveStar && s.channels[id] === 0 && channelUnlocked(s, id, m0) && channelCost(s, id, m0) < rate * 1800) {
         if (buyChannel(s, id) === 0) return;
       }
     }
