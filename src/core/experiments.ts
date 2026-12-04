@@ -267,6 +267,7 @@ export function endLab(s: GameState, now = Date.now()): { main: GameState; resul
 
   // lifetime things found inside carry back
   for (const sym of s.discovered) if (!main.discovered.includes(sym)) main.discovered.push(sym);
+  for (const a of s.achievements) if (!main.achievements.includes(a)) main.achievements.push(a);
   for (const k of Object.keys(s.made)) main.made[k] = Math.max(main.made[k] ?? 0, s.made[k]);
   main.rings = Math.max(main.rings, s.rings);
   main.quarks += Math.max(0, s.quarks - L.quarks0);

@@ -30,6 +30,8 @@ export interface Settings {
   autoResearch: boolean;
   /** Reactor era sections the player folded away */
   fold: string[];
+  /** number style: named prefixes, scientific or engineering */
+  notation: 'std' | 'sci' | 'eng';
 }
 
 export interface GameState {
@@ -80,6 +82,8 @@ export interface GameState {
   daily: DailyRecord;
   /** set while this state is an Experiment sandbox; holds the main run */
   lab: LabRun | null;
+  /** achievement ids earned (lifetime) */
+  achievements: string[];
 }
 
 export const SAVE_VERSION = 1;
@@ -135,7 +139,7 @@ export function newGame(now = Date.now()): GameState {
     exoticAt: 150,
     rng: (now % 2147483646) + 1,
     lastSeen: now,
-    settings: { sound: true, music: true, haptics: true, quality: 'high', buyMode: 1, autoBuy: true, autoUpgrade: true, autoResearch: true, fold: [] },
+    settings: { sound: true, music: true, haptics: true, quality: 'high', buyMode: 1, autoBuy: true, autoUpgrade: true, autoResearch: true, fold: [], notation: 'std' },
     stats: { taps: 0, hoylePerfect: 0, exotics: 0, quenches: 0, reactions: 0 },
     seenIntro: false,
     tut: 0,
@@ -143,6 +147,7 @@ export function newGame(now = Date.now()): GameState {
     daily: { best: 0, day: -1, dayBest: 0, history: [] },
     lab: null,
     rings: 1,
+    achievements: [],
   };
 }
 

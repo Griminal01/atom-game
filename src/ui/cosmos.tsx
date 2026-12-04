@@ -8,6 +8,19 @@ import { IconDust } from './icons';
 import { ExperimentsView } from './experiments';
 import { labsOpen } from '../core/experiments';
 
+/** Where this star's Stardust-per-minute sits against its best: collapse near the peak for the fastest climb. */
+function DustMeter() {
+  const d = game.dust;
+  const f = d.peak > 0 ? d.rate / d.peak : 0;
+  const past = game.pastDustPeak();
+  return (
+    <div class={`dust-meter ${past ? 'past' : ''}`}>
+      <div class="track"><i style={{ width: `${Math.min(1, f) * 100}%` }} /></div>
+      <span>{past ? 'Past the peak: collapsing now is efficient' : f >= 0.97 ? 'At peak rate, still climbing' : 'Near the peak'}</span>
+    </div>
+  );
+}
+
 export function CosmosPanel() {
   game.version.value; // subscribe: hook-state components skip parent re-renders under @preact/signals
   const s = game.s;
@@ -34,8 +47,10 @@ export function CosmosPanel() {
         <span>Requires</span><span style={{ color: hasReq ? 'var(--mint)' : 'var(--amber)' }}>{ELEMENT_BY_SYM[COLLAPSE_REQUIRES].name} discovered {hasReq ? '✓' : '✗'}</span>
         <span>Energy this run</span><span>{fmtEnergy(s.runEnergy)}</span>
         {coreMass(s) > 0 && <><span>Iron core</span><span>{coreMass(s).toFixed(2)} / {CHANDRA} M☉ · ×{coreBonus(s).toFixed(2)}</span></>}
-        <span>Stardust if you collapse now</span><span style={{ color: '#ffe8a3' }}>+{fmtNum(gain)}</span>
+        <span>Stardust if you collapse now</span><span style={{ color: '#ffe8a3' }}>+{fmtNum(gain)}{s.stardust > 0 && gain > 0 ? <small class="rel"> ×{fmtNum((s.stardust + gain) / s.stardust, true)} yours</small> : null}</span>
+        {ready && game.dust.rate > 0 && <><span>Per minute of this star</span><span>{fmtNum(game.dust.rate, true)}/min <small class="rel">peak {fmtNum(game.dust.peak, true)}</small></span></>}
       </div>
+      {ready && game.dust.rate > 0 && <DustMeter />}
       {!ready && hasReq && <p style={{ margin: '0 0 8px' }}>Needs at least {fmtEnergy(COLLAPSE_BASE)} made this run.</p>}
       <button class={`buy wide ${ready ? 'ok gold' : ''}`} onClick={() => ready && game.showModal({ k: 'collapse' })}>
         <span class="x">{ready ? 'Collapse the star' : 'Not ready'}</span>

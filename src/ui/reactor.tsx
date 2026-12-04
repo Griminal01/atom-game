@@ -1,4 +1,5 @@
-import { fmtEnergy, fmtMeV, fmtNum } from '../core/format';
+import { useRef } from 'preact/hooks';
+import { fmtEnergy, fmtMeV, fmtNum, fmtTime } from '../core/format';
 import { SIDE_SHARE } from '../core/sim';
 import {
   barrierOf, beamCurrent, channelCapacity, channelCost, CHANDRA, coreBonus, coreMass, photoShare, colliderStats, computeMods, discoveryMult, maxAffordable,
@@ -77,7 +78,7 @@ export function ReactorPanel() {
                 {canBuy && <i class="sdot" />}
               </button>
             )}
-            {!folded && list.map((c) => <ChannelCard key={c.id} def={c} nudge={c.id === nudgeId} />)}
+            {!folded && list.map((c) => <ChannelCard key={c.id} def={c} nudge={c.id === nudgeId} advise={!guided} />)}
             {!folded && era.id === 'silicon' && (s.discovered.includes('Ni') || coreMass(s) > 0) && <IronCore />}
           </section>
         );
@@ -135,11 +136,24 @@ function fmtCurrent(mA: number): string {
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
-function ChannelCard({ def, nudge }: { def: ChannelDef; nudge?: boolean }) {
+/** Short wait label for a buy button: 45s, 12m, 3h, 2d. */
+function waitLabel(sec: number): string {
+  if (sec < 60) return `${Math.ceil(sec)}s`;
+  if (sec < 3600) return `${Math.ceil(sec / 60)}m`;
+  if (sec < 86400 * 2) return `${Math.ceil(sec / 3600)}h`;
+  return `${Math.ceil(sec / 86400)}d`;
+}
+
+function ChannelCard({ def, nudge, advise }: { def: ChannelDef; nudge?: boolean; advise?: boolean }) {
   const s = game.s;
   const m = computeMods(s);
   const c = colliderStats(s, m);
   const lvl = s.channels[def.id];
+  // pop the level badge only when the level changes while the card is on screen
+  const prevLvl = useRef(lvl);
+  const popUntil = useRef(0);
+  if (prevLvl.current !== lvl) { popUntil.current = performance.now() + 400; prevLvl.current = lvl; }
+  const popping = performance.now() < popUntil.current;
   const locked = game.channelLocked(def.id);
   const accent = hex(def.color);
 
@@ -189,12 +203,26 @@ function ChannelCard({ def, nudge }: { def: ChannelDef; nudge?: boolean }) {
   const starved = lvl > 0 && !blocked && util !== undefined && util < 0.9 && starvedOf;
   const ms = nextMilestone(lvl);
   const mileP = (lvl % MILESTONE_EVERY) / MILESTONE_EVERY;
+  // saving up: the button fills toward the cost, and says how long the wait is
+  const fill = ok ? 1 : Math.max(0, Math.min(1, s.energy / cost));
+  const wait = !ok && game.rate.energy > 0 ? (cost - s.energy) / game.rate.energy : Infinity;
+  const adv = advise ? game.advice : undefined;
+  const a = adv?.per[def.id];
+  const isBest = adv?.best === def.id && a && isFinite(a.payback);
+  const isGoal = adv?.goal === def.id && a && a.goal > 0;
+  const goalPct = isGoal && adv?.baseGoal ? (a!.goal / adv.baseGoal) * 100 : 0;
 
   return (
-    <div class="card" style={{ '--accent': accent }}>
+    <div id={`ch-${def.id}`} class={`card ${isGoal ? 'is-goal' : isBest ? 'is-best' : ''}`} style={{ '--accent': accent }}>
+      {(isBest || isGoal) && (
+        <div class="tags">
+          {isGoal && <span class="tag t-goal">★ Next element: {adv!.target}</span>}
+          {isBest && <span class="tag t-best">⚡ Best value</span>}
+        </div>
+      )}
       <div class="ico">
         <img src={nucleusDataUrl(oi.z, oi.n, 9)} alt="" />
-        <span class="lv num" style={{ borderColor: accent }}>Lv {lvl}</span>
+        <span key={lvl} class={`lv num ${popping ? 'pop' : ''}`} style={{ borderColor: accent }}>Lv {lvl}</span>
       </div>
       <div class="mid">
         <div class="name">{def.name}</div>
@@ -219,13 +247,17 @@ function ChannelCard({ def, nudge }: { def: ChannelDef; nudge?: boolean }) {
           : <>Input-starved ({Math.round((util ?? 0) * 100)}%): needs more {starvedOf}</>}</div>}
         {def.id === 'spall' && lvl > 0 && s.stocks.o16 < 1 && <div class="warn">No target: make some ¹⁶O with Alpha Capture</div>}
         {def.q < 0 && lvl > 0 && <div class="warn">Endothermic: costs {fmtMeV(-def.q)} per reaction</div>}
+        {isGoal && <div class="adv to-goal">{!adv!.baseGoal || goalPct >= 1e5
+          ? `${lvl === 0 ? 'Build it' : 'Level it'} to start making ${adv!.target}`
+          : `Next level: ${adv!.target} production ${goalPct >= 1000 ? `×${fmtNum(1 + goalPct / 100, true)}` : `+${goalPct < 10 ? goalPct.toFixed(1) : Math.round(goalPct)}%`}`}</div>}
+        {isBest && <div class="adv to-best">Next level: +{fmtEnergy(a!.gain)}/s, pays back in {fmtTime(a!.payback)}</div>}
         <div class="mile-row">
           <div class="mile"><i style={{ width: `${mileP * 100}%` }} /></div>
           <span class="num">×2 @ Lv {ms}</span>
         </div>
       </div>
-      <button class={`buy ${ok ? 'ok' : ''} ${nudge ? 'nudge' : ''}`} onClick={() => game.buyChannel(def.id)}>
-        <span class="x">{lvl === 0 ? 'Build' : `+${count} lv`}</span>
+      <button class={`buy ${ok ? 'ok' : 'saving'} ${nudge ? 'nudge' : ''}`} style={{ '--fill': fill }} onClick={() => game.buyChannel(def.id)}>
+        <span class="x">{ok || !isFinite(wait) ? (lvl === 0 ? 'Build' : `+${count} lv`) : `in ${waitLabel(wait)}`}</span>
         <span class="c num"><IconBolt color="currentColor" />{fmtEnergy(cost)}</span>
       </button>
     </div>

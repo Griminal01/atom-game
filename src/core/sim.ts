@@ -1,5 +1,6 @@
 import { CHANNELS, CNO_C_TO_N, type ChannelId } from '../data/channels';
 import { DECAYS, ISOTOPES, type Iso } from '../data/isotopes';
+import { newAchievements } from '../data/achievements';
 import type { Mods } from './mods';
 import {
   DISCOVERIES, channelCapacity, channelUnlocked, colliderStats, computeMods, discoveryMult, photoShare,
@@ -13,7 +14,8 @@ export type SimEvent =
   | { k: 'hoyle' }
   | { k: 'exotic'; kind: ExoticKind }
   | { k: 'unlock'; id: ChannelId }
-  | { k: 'ring'; n: number };
+  | { k: 'ring'; n: number }
+  | { k: 'achievement'; id: string };
 
 /** Discovering this element builds the second ring. */
 export const RING2_AT = 'Ne';
@@ -245,6 +247,13 @@ export function tick(s: GameState, dt: number, opts: TickOpts = {}): TickResult 
     }
   } else {
     s.hoylePending = 0;
+  }
+  // achievements: once per sim second is plenty
+  if (Math.floor(s.time) !== Math.floor(s.time - dt)) {
+    for (const id of newAchievements(s)) {
+      s.achievements.push(id);
+      out.events.push({ k: 'achievement', id });
+    }
   }
   return out;
 }

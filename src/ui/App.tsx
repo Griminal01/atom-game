@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fmtEnergy, fmtNum, fmtTime } from '../core/format';
-import { canCollapse, colliderStats, computeMods, photoShare, researchAvailable } from '../core/rules';
+import { canCollapse, colliderStats, computeMods, photoShare, researchAvailable, stardustGain } from '../core/rules';
+import { CHANNEL_BY_ID } from '../data/channels';
 import { ELEMENT_BY_SYM } from '../data/elements';
 import { RESEARCH } from '../data/research';
 import { game, type Tab } from '../game';
@@ -86,23 +87,30 @@ function Goal() {
         <div class="tile" style={{ borderStyle: 'solid', color: '#ffe8a3' }}>✦</div>
         <div class="body" style={{ textAlign: 'left' }}>
           <div class="t"><span>{ready ? 'Stellar Collapse ready' : 'Every element in reach found'}</span></div>
-          <div class="h">{ready ? (s.collapses === 0 ? 'Trade this star for Stardust and unlock Cosmic Rays' : 'Trade this star for Stardust') : 'Keep building energy for a bigger Collapse'}</div>
+          <div class="h">{ready ? (s.collapses === 0 ? 'Trade this star for Stardust and unlock Cosmic Rays' : game.pastDustPeak() ? `+${fmtNum(stardustGain(s))} Stardust · past the peak rate, a good time` : `+${fmtNum(stardustGain(s))} Stardust ready`) : 'Keep building energy for a bigger Collapse'}</div>
         </div>
       </button>
     );
   }
   const el = ELEMENT_BY_SYM[g.sym];
   const p = Math.min(1, g.progress / g.threshold);
+  // the advisor knows which reaction speeds this element up most, and how fast it's coming now
+  const adv = game.advice.target === g.sym ? game.advice : undefined;
+  const tip = adv?.goal && !game.channelLocked(adv.goal) ? CHANNEL_BY_ID[adv.goal] : undefined;
+  const eta = adv?.baseGoal && adv.baseGoal > 0 ? (g.threshold - g.progress) / adv.baseGoal : Infinity;
   return (
-    <button class="goal" onClick={() => game.showModal({ k: 'codex', sym: g.sym })}>
-      <div class="tile">{g.sym}</div>
+    <button class="goal" onClick={() => (tip ? game.focusChannel(tip.id) : game.showModal({ k: 'codex', sym: g.sym }))}>
+      <div class="tile" onClick={(e) => { e.stopPropagation(); game.showModal({ k: 'codex', sym: g.sym }); }}>{g.sym}</div>
       <div class="body" style={{ textAlign: 'left' }}>
         <div class="t">
           <span>Discover {el.name}</span>
           <span class="num" style={{ color: 'var(--mint)' }}>{fmtNum(g.progress)} / {fmtNum(g.threshold)}</span>
         </div>
-        <div class="h">{g.hint}</div>
-        <div class="bar"><i style={{ width: `${p * 100}%` }} /></div>
+        {tip ? <div class="h tip">Best step: level <b>{tip.name}</b> <span class="go">›</span></div> : <div class="h">{g.hint}</div>}
+        <div class="bar-row">
+          <div class="bar"><i style={{ width: `${p * 100}%` }} /></div>
+          {isFinite(eta) && eta < 86400 * 30 && <span class="eta num">≈ {fmtTime(eta)}</span>}
+        </div>
       </div>
     </button>
   );

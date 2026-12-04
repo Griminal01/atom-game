@@ -6,15 +6,17 @@ import { signal } from '@preact/signals';
 import { synth } from './audio/synth';
 import { beatError } from './beat';
 import * as A from './core/actions';
-import { fmtEnergy } from './core/format';
+import { fmtEnergy, setNotation } from './core/format';
 import {
-  channelUnlocked, colliderStats, computeMods, nextDiscovery, nextMilestone, placeCost, upgradeCost,
+  canCollapse, channelUnlocked, stardustGain, colliderStats, computeMods, nextDiscovery, nextMilestone, placeCost, upgradeCost,
   MILESTONE_EVERY,
 } from './core/rules';
 import { applyOffline, type OfflineReport } from './core/save';
 import { step, type AutoReport } from './core/auto';
+import { adviseBuys, type Advice } from './core/advisor';
 import { type ExoticKind, type SimEvent, type TickResult } from './core/sim';
 import { RESEARCH_BY_ID } from './data/research';
+import { ACH_BONUS, ACH_BY_ID } from './data/achievements';
 import { newGame, type GameState } from './core/state';
 import { CHANNEL_BY_ID, CHANNELS, type ChannelId } from './data/channels';
 import { ringOf, type CompType } from './data/components';
@@ -54,6 +56,7 @@ const TAB_BLURB: Record<TutTab, string> = {
   cosmos: 'Where stars end, and begin again.',
 };
 const AUTOSAVE_MS = 30_000;
+const ADVICE_MS = 2000;
 
 class Game {
   s: GameState = newGame();
@@ -64,6 +67,8 @@ class Game {
   moveFrom = signal<number | null>(null);
   /** bottom sheet pulled up to show more of the panel */
   sheetBig = signal(false);
+  /** which page the Table tab shows */
+  awardsTab = signal<'table' | 'awards' | 'stats'>('table');
   /** which ring the Collider panel shows (0 Booster, 1 Synchrotron) */
   ringView = signal(0);
   modal = signal<Modal | null>(null);
@@ -78,6 +83,11 @@ class Game {
 
   /** smoothed rates for display */
   rate = { energy: 0, data: 0, photo: 0, decay: 0, reactions: {} as Partial<Record<ChannelId, number>>, util: {} as Partial<Record<ChannelId, number>> };
+  /** what one more level of each reaction is worth, refreshed every couple of seconds */
+  advice: Advice = { base: 0, per: {} };
+  private adviceAt = 0;
+  /** Stardust a collapse would pay per minute of this run, and the best that rate has been */
+  dust = { rate: 0, peak: 0, at: 0, runT: 0 };
   private acc = 0;
   private visAcc = 0;
   private popupE = 0;
@@ -130,6 +140,7 @@ class Game {
   }
 
   bump(): void {
+    setNotation(this.s.settings.notation);
     this.version.value++;
   }
 
@@ -166,6 +177,11 @@ class Game {
       this.lastSave = Date.now();
       saveGame(this.s);
     }
+    if (Date.now() - this.dust.at > 1000) this.trackDust();
+    if (this.tab.value === 'reactor' && Date.now() - this.adviceAt > ADVICE_MS) {
+      this.adviceAt = Date.now();
+      this.advice = adviseBuys(this.s);
+    }
   }
 
   private absorb(res: TickResult): void {
@@ -180,7 +196,13 @@ class Game {
       if (res.util[c.id] !== undefined) this.rate.util[c.id] = res.util[c.id];
     }
     this.visualise(res);
-    for (const e of res.events) this.onEvent(e);
+    // a long-running save can earn a pile of achievements at once: announce them together
+    const ach = res.events.filter((e) => e.k === 'achievement');
+    if (ach.length > 2) {
+      synth.milestone();
+      this.toast(`🏆 ${ach.length} achievements earned`, `Energy +${Math.round(ach.length * ACH_BONUS * 100)}% forever`, '#ffd43b', { label: 'View', fn: () => { this.awardsTab.value = 'awards'; this.openTab('table'); } });
+    }
+    for (const e of res.events) if (ach.length <= 2 || e.k !== 'achievement') this.onEvent(e);
   }
 
   /** Sample sim reactions into a watchable stream of collisions. */
@@ -238,6 +260,14 @@ class Game {
       case 'exotic':
         this.renderer.spawnExotic(e.kind);
         break;
+      case 'achievement': {
+        const a = ACH_BY_ID[e.id];
+        if (!a) break;
+        synth.milestone();
+        haptic.milestone();
+        this.toast(`🏆 ${a.name}`, `${a.desc} · energy +${Math.round(ACH_BONUS * 100)}% forever`, '#ffd43b', { label: 'View', fn: () => { this.awardsTab.value = 'awards'; this.openTab('table'); } });
+        break;
+      }
       case 'ring':
         // hold the zoom-out until the discovery card is dismissed, so it is seen
         this.zoomHold = true;
@@ -600,6 +630,40 @@ class Game {
   }
 
   // ------------------------------------------------------------- settings
+
+  private trackDust(): void {
+    const s = this.s.lab ? this.s.lab.main : this.s;
+    const d = this.dust;
+    d.at = Date.now();
+    if (s.time < d.runT) { d.peak = 0; d.rate = 0; } // a new star: start over
+    d.runT = s.time;
+    if (!canCollapse(s)) { d.rate = 0; return; }
+    d.rate = stardustGain(s) / Math.max(1, s.time / 60);
+    d.peak = Math.max(d.peak, d.rate);
+  }
+
+  /** True once collapsing now earns noticeably less per minute than it did at its best. */
+  pastDustPeak(): boolean {
+    const d = this.dust;
+    return d.peak > 0 && d.rate < d.peak * 0.85 && this.s.time > 300;
+  }
+
+  /** Jump to a reaction card: open the Reactor, unfold its section, scroll to it and flash it. */
+  focusChannel(id: ChannelId): void {
+    this.openTab('reactor');
+    const era = CHANNEL_BY_ID[id].era;
+    if (this.s.settings.fold.includes(era)) this.setSetting('fold', this.s.settings.fold.filter((x) => x !== era));
+    this.sheetBig.value = true;
+    this.bump();
+    setTimeout(() => {
+      const el = document.getElementById(`ch-${id}`);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.classList.remove('flash');
+      void el.offsetWidth;
+      el.classList.add('flash');
+    }, 80);
+  }
 
   setSetting<K extends keyof GameState['settings']>(k: K, v: GameState['settings'][K]): void {
     this.s.settings[k] = v;

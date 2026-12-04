@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { fmtEnergy, fmtNum, fmtTime } from '../core/format';
 import { DISCOVERY_BONUS, discoveryMult, stardustGain } from '../core/rules';
 import { deserialize, serialize } from '../core/save';
@@ -96,6 +96,25 @@ function Codex({ sym }: { sym: string }) {
   );
 }
 
+/** A number that rolls up from zero when it first appears. */
+function CountUp({ to, fmt, ms = 1400 }: { to: number; fmt: (n: number) => string; ms?: number }) {
+  const [v, setV] = useState(0);
+  useEffect(() => {
+    const t0 = performance.now();
+    let raf = 0;
+    const frame = (t: number) => {
+      const p = Math.min(1, (t - t0) / ms);
+      // ease out, and roll in log space so huge numbers climb through every prefix
+      const e = 1 - Math.pow(1 - p, 3);
+      setV(to <= 1 ? to * e : Math.pow(10, Math.log10(to) * e));
+      if (p < 1) raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [to]);
+  return <>{fmt(v)}</>;
+}
+
 function Offline({ m }: { m: Extract<Modal, { k: 'offline' }> }) {
   const r = m.rep;
   const total = Object.values(r.result.reactions).reduce((a, b) => a + (b ?? 0), 0);
@@ -107,10 +126,10 @@ function Offline({ m }: { m: Extract<Modal, { k: 'offline' }> }) {
         Your collider ran for {fmtTime(r.seconds)}{r.capped ? ' (offline cap reached, raise it with the Offline Capacitor star)' : ''}.
       </div>
       <div class="rewards">
-        <span class="reward" style={{ color: 'var(--gold)' }}><IconBolt color="currentColor" />+{fmtEnergy(r.result.energy)}</span>
-        {r.result.data > 0 && <span class="reward" style={{ color: 'var(--violet)' }}><IconData />+{fmtNum(r.result.data)} Data</span>}
+        <span class="reward big" style={{ color: 'var(--gold)' }}><IconBolt color="currentColor" />+<CountUp to={r.result.energy} fmt={fmtEnergy} /></span>
+        {r.result.data > 0 && <span class="reward" style={{ color: 'var(--violet)' }}><IconData />+<CountUp to={r.result.data} fmt={fmtNum} ms={1100} /> Data</span>}
       </div>
-      <div class="fact" style={{ textAlign: 'center' }}><span class="num">{fmtNum(total)}</span> nuclear reactions while you were gone</div>
+      <div class="fact" style={{ textAlign: 'center' }}><span class="num"><CountUp to={total} fmt={fmtNum} ms={1700} /></span> nuclear reactions while you were gone</div>
       <button class="buy ok wide" onClick={() => game.closeModal()}><span class="x">Collect</span></button>
     </>
   );
@@ -137,6 +156,14 @@ function Settings() {
         <div class="seg">
           {(['low', 'med', 'high'] as const).map((q) => (
             <button key={q} class={st.quality === q ? 'on' : ''} onClick={() => game.setSetting('quality', q)}>{q.toUpperCase()}</button>
+          ))}
+        </div>
+      </div>
+      <div class="setting">
+        <span>Numbers <small class="num" style={{ color: 'var(--muted)', marginLeft: '4px' }}>{fmtEnergy(4.2e39)}</small></span>
+        <div class="seg">
+          {([['std', 'NAMED'], ['sci', 'SCI'], ['eng', 'ENG']] as const).map(([n, l]) => (
+            <button key={n} class={st.notation === n ? 'on' : ''} onClick={() => game.setSetting('notation', n)}>{l}</button>
           ))}
         </div>
       </div>

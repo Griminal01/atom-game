@@ -70,6 +70,9 @@ export function discoveryMult(s: GameState): number {
 
 // ---------- mods ----------
 
+/** Each achievement adds this much to the energy multiplier, forever. */
+export const ACH_BONUS = 0.02;
+
 export function computeMods(s: GameState): Mods {
   const m = baseMods();
   for (const id of s.research) RESEARCH_BY_ID[id]?.apply(m);
@@ -78,6 +81,7 @@ export function computeMods(s: GameState): Mods {
     if (l > 0) r.apply(m, l);
   }
   if (s.papers > 0) m.energy *= Math.pow(PAPER_ENERGY, s.papers);
+  if (s.achievements.length) m.energy *= 1 + ACH_BONUS * s.achievements.length;
   for (const sc of SCIENTISTS) {
     const l = s.scientists[sc.id] ?? 0;
     if (l > 0) sc.apply(m, l);

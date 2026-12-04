@@ -41,6 +41,7 @@ export function migrate(raw: Partial<GameState>): GameState {
   s.made = { ...raw.made };
   s.refine = { ...raw.refine };
   s.expDone = { ...raw.expDone };
+  s.achievements = [...(raw.achievements ?? [])];
   s.daily = { ...fresh.daily, ...raw.daily };
   s.lab = raw.lab ? { ...raw.lab, main: migrate(raw.lab.main) } : null;
   // rings can grow between versions: pad with empty slots, never drop built ones
