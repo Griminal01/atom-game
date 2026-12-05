@@ -11,7 +11,7 @@ import { CHANNELS } from '../data/channels';
 import { ISOTOPES } from '../data/isotopes';
 import type { Mods } from './mods';
 import { coreMass } from './rules';
-import { freshChannels, freshSlots, freshStocks, type GameState } from './state';
+import { freshChannels, freshSlots, freshSpro, freshStocks, type GameState } from './state';
 
 export interface ExperimentDef {
   id: string;
@@ -192,6 +192,7 @@ function sandbox(main: GameState, kind: LabRun['kind'], id: string): GameState {
   s.buffs = [];
   s.combo = 0;
   s.orbit = 0;
+  s.spro = { ...freshSpro(), aim: main.spro.aim, auto: main.spro.auto };
   s.time = 0;
   s.hoyleAt = 0;
   s.hoylePending = 0;
@@ -272,6 +273,8 @@ export function endLab(s: GameState, now = Date.now()): { main: GameState; resul
   for (const a of s.achievements) if (!main.achievements.includes(a)) main.achievements.push(a);
   for (const k of Object.keys(s.made)) main.made[k] = Math.max(main.made[k] ?? 0, s.made[k]);
   main.rings = Math.max(main.rings, s.rings);
+  for (const k of Object.keys(s.bmade)) main.bmade[k] = Math.max(main.bmade[k] ?? 0, s.bmade[k]);
+  if (main.ironAt < 0 && main.discovered.includes('Fe')) main.ironAt = main.collapses;
   main.quarks += Math.max(0, s.quarks - L.quarks0);
   main.lifetimeEnergy += s.runEnergy;
   main.settings = s.settings;

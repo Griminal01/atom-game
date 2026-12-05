@@ -62,7 +62,7 @@ describe('star classes', () => {
 describe('the Star Ladder', () => {
   it('every collapse up to the last rung brings something', () => {
     const last = Math.max(...LADDER.map((r) => r.at));
-    for (let n = 1; n <= 5; n++) expect(rungsAt(n).length).toBeGreaterThan(0);
+    for (let n = 1; n <= 5; n++) expect(rungsAt(newGame(0), n).length).toBeGreaterThan(0);
     expect(nextRung(ready(last))).toBeUndefined();
   });
 

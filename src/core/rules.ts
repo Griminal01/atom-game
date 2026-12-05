@@ -1,4 +1,8 @@
 import { featureOpen } from '../data/ladder';
+import { ELEMENT_BY_SYM } from '../data/elements';
+import { STATIONS } from '../data/nuclides';
+import { STAR_BY_ID } from '../data/stars';
+import { DISCOVERY_AT, chartMult, hotMult } from './sprocess';
 import { focusMult } from './steering';
 import { CHANNELS, CHANNEL_BY_ID, type ChannelId } from '../data/channels';
 import { BASE_COOLING, COMP_BY_ID, RINGS, isIP, ringOf, type CompType } from '../data/components';
@@ -20,6 +24,23 @@ export interface DiscoveryDef {
   /** channels that make it; the goal is only offered once one of them is unlocked */
   via?: ChannelId[];
 }
+
+const S_VIA: ChannelId[] = ['n13c', 'n22ne'];
+function S_QUARKS(z: number): number {
+  return 10 + Math.round((z - 29) / 2);
+}
+const S_HINTS: Record<string, string> = {
+  Cu: 'Feed iron seeds neutrons: three captures and a β⁻ decay make cobalt, then nickel, then copper',
+  Sr: 'Magic N = 50: strontium-88 barely catches neutrons, so nuclei pile up here (the first s-process peak)',
+  Y: 'Push nuclei past the N = 50 bottleneck at strontium-88',
+  Tc: 'No stable isotope, yet Merrill saw it in red giants in 1952: proof that stars make it right now',
+  Ba: 'Magic N = 82: the second s-process peak. Barium stars are polluted by it',
+  Pm: 'No stable isotope: ¹⁴⁷Pm is a branch point. It captures or decays, depending on neutron density',
+  Au: 'The s-process makes only about 6% of gold. The rest needs neutron-star mergers',
+  Pb: 'Lead-208 is doubly magic (Z = 82, N = 126): the third peak, where the s-process piles up',
+  Bi: 'Get past lead-208, the hardest bottleneck on the chart: a long, heavy exposure',
+  Po: 'Bismuth-210 decays to polonium-210, which falls back to lead: the Pb–Bi cycle that ends the s-process',
+};
 
 /** The order the slice reveals elements, with atoms needed to confirm each. */
 export const DISCOVERIES: DiscoveryDef[] = [
@@ -51,6 +72,11 @@ export const DISCOVERIES: DiscoveryDef[] = [
   { sym: 'Ni', threshold: 100, quarks: 15, hint: 'The last rung: chromium + two alphas', via: ['cralpha'] },
   { sym: 'Co', threshold: 60, quarks: 15, hint: 'Wait: nickel-56 decays to cobalt-56 (half-life 6 days)', via: ['cralpha'] },
   { sym: 'Fe', threshold: 150, quarks: 25, hint: 'Wait: cobalt-56 decays to iron-56 (half-life 77 days)', via: ['cralpha'] },
+  // Phase 3: the s-process, element by element up the Chart of Nuclides
+  ...STATIONS.filter((st) => st.z > 28).map((st): DiscoveryDef => ({
+    sym: st.sym, threshold: DISCOVERY_AT[st.sym], quarks: S_QUARKS(st.z), hint: S_HINTS[st.sym] ?? `Neutron capture: aim the exposure at ${ELEMENT_BY_SYM[st.sym].name.toLowerCase()} on the Chart`, via: S_VIA,
+  })),
+  { sym: 'Po', threshold: DISCOVERY_AT.Po, quarks: 60, hint: S_HINTS.Po, via: S_VIA },
 ];
 
 export function nextDiscovery(s: GameState): DiscoveryDef | null {
@@ -93,6 +119,11 @@ export function computeMods(s: GameState): Mods {
     if (l > 0) p.apply(m, l);
   }
   labMods(s, m);
+  // the star's s-process character: low-mass AGB stars run the ¹³C pocket, massive ones the ²²Ne burner
+  const sp = STAR_BY_ID[s.star]?.sp;
+  if (sp) { m.channel.n13c *= sp.c13; m.channel.n22ne *= sp.ne22; }
+  m.energy *= chartMult(s) * hotMult(s, m);
+  m.autoAim = featureOpen(s, 'autoaim');
   for (const b of s.buffs) {
     if (b.until <= s.time) continue;
     if (b.k === 'energy') m.energy *= b.mult;
@@ -208,6 +239,7 @@ export function channelUnlocked(s: GameState, id: ChannelId, m: Mods): boolean {
   if (def.unlock === 'massive') return m.massiveStar;
   if (def.unlock === 'D') return (s.made.D ?? 0) > 0;
   if (def.unlock === 'He3') return (s.made.He3 ?? 0) > 0;
+  if (def.unlock === 'sprocess') return featureOpen(s, 'sprocess');
   return s.discovered.includes(def.unlock);
 }
 

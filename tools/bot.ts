@@ -12,6 +12,8 @@ import { REFINEMENTS } from '../src/data/refinements';
 import { tick } from '../src/core/sim';
 import { levelReactions, step } from '../src/core/auto';
 import { setPid, steeringOpen } from '../src/core/steering';
+import { nextStation, sealHot, sproOpen } from '../src/core/sprocess';
+import { featureOpen } from '../src/data/ladder';
 import { newGame, type GameState } from '../src/core/state';
 import { COMPONENTS, ringOf } from '../src/data/components';
 import { PERKS } from '../src/data/perks';
@@ -24,12 +26,16 @@ const HORIZON = 90;
 let LOCK = false;
 /** the sim minute of the last by-hand levelling pass */
 let handMin = -1;
+/** the half-hour of the run when the bot last sealed isotopes into the Hot Cell */
+let sealSlot = -1;
 /** coarser projections and fewer decisions for long multi-run campaigns */
 let FAST = false;
 const CHECKPOINTS = [60, 120, 300, 600, 1200, 1800, 2700, 3600, 5400, 7200, 7800, 9000, 10800, 12600, 14400];
 let STEP = 3;
 const TRACE_FROM = Number(process.env.TRACE_FROM ?? -1);
 const MAX_COLLAPSES = Number(process.env.MAX_COLLAPSES ?? Infinity);
+const LIVE = !!process.env.LIVE;
+function say(log: string[], line: string): void { log.push(line); if (LIVE) console.log(line); }
 
 function candidates(s: GameState): Action[] {
   const m = computeMods(s);
@@ -86,6 +92,17 @@ function decide(s: GameState, rate: number): void {
   for (const sc of SCIENTISTS) levelScientist(s, sc.id);
   // once beam steering is open, a player spends a minute tuning the loop (not perfectly)
   if (steeringOpen(s) && s.pid.kp === 1 && s.pid.ki === 0) setPid(s, { kp: 2.5, ki: 0.9, kd: 0.8 });
+  // the s-process: a player re-aims at the next element after each find (until the Exposure
+  // Controller does it), and now and then seals the long-lived branch isotopes into the Hot Cell
+  if (sproOpen(s)) {
+    const m0 = computeMods(s);
+    const nx = nextStation(s);
+    if (!(m0.autoAim && s.spro.auto) && nx >= 0) s.spro.aim = nx;
+    if (featureOpen(s, 'hotcell') && Math.floor(s.time / 1800) !== sealSlot) {
+      sealSlot = Math.floor(s.time / 1800);
+      for (const sym of ['Ni', 'Sm', 'Co', 'Kr']) sealHot(s, sym);
+    }
+  }
   // before the PLC Sequencer arrives (Star Ladder), a player levels the reactions by hand
   // (an idle player glances in now and then, so a few levels a minute, not a perfect sweep)
   if (!computeMods(s).autoBuy && s.channels.source > 0 && Math.floor(s.time / 60) !== handMin) { levelReactions(s, computeMods(s), 0.7, 8); handMin = Math.floor(s.time / 60); }
@@ -188,7 +205,7 @@ export function simulate(opts: { from?: GameState; active?: boolean; lock?: bool
       seen.add(d);
       found[d] = t;
       lastFind = t;
-      log.push(`${fmtTime(t).padStart(8)}  discovered ${d.padEnd(3)} energy/s ${fmtEnergy(rate)}`);
+      say(log, `${fmtTime(t).padStart(8)}  discovered ${d.padEnd(3)} energy/s ${fmtEnergy(rate)}`);
     }
     if (CHECKPOINTS.includes(t) && !opts.quiet) {
       const m = computeMods(s); const c = colliderStats(s, m);
@@ -211,7 +228,7 @@ export function simulate(opts: { from?: GameState; active?: boolean; lock?: bool
         const got = collapse(s);
         collapseInfo ??= { t, gain: got };
         runs.push({ t, gain: got, len: runT, reached: s.discovered[s.discovered.length - 1] });
-        log.push(`${fmtTime(t).padStart(8)}  COLLAPSE #${s.collapses} after ${fmtTime(runT)} +${got} stardust (total ${s.totalStardust}) last found ${s.discovered[s.discovered.length - 1]}`);
+        say(log, `${fmtTime(t).padStart(8)}  COLLAPSE #${s.collapses} after ${fmtTime(runT)} +${got} stardust (total ${s.totalStardust}) last found ${s.discovered[s.discovered.length - 1]}`);
         spendStardust(s);
       }
     }

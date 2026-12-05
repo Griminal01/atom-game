@@ -3,7 +3,7 @@ import { STAR_BY_ID, defaultStar } from '../data/stars';
 import { computeMods } from './rules';
 import { step } from './auto';
 import { emptyResult, type TickResult } from './sim';
-import { newGame, SAVE_VERSION, type GameState } from './state';
+import { freshSpro, newGame, SAVE_VERSION, type GameState } from './state';
 import { TUT_DONE } from './tutorial';
 
 export function serialize(s: GameState): string {
@@ -48,6 +48,17 @@ export function migrate(raw: Partial<GameState>): GameState {
   s.achievements = [...(raw.achievements ?? [])];
   s.daily = { ...fresh.daily, ...raw.daily };
   s.lab = raw.lab ? { ...raw.lab, main: migrate(raw.lab.main) } : null;
+  // Phase 3: a save that already found iron gets its Phase 3 rungs from its next collapse
+  if (raw.ironAt === undefined) s.ironAt = s.discovered.includes('Fe') ? s.collapses : -1;
+  const sp = freshSpro();
+  s.spro = { ...sp, ...raw.spro };
+  for (const k of ['x', 'w'] as const) {
+    const a = raw.spro?.[k];
+    s.spro[k] = sp[k].map((_, i) => (a && Number.isFinite(a[i]) ? a[i] : 0));
+  }
+  s.hot = { ...raw.hot };
+  s.bmade = { ...raw.bmade };
+  if (!Number.isFinite(s.metal)) s.metal = 0;
   // rings can grow between versions: pad with empty slots, never drop built ones
   s.slots = [...(raw.slots ?? fresh.slots)];
   while (s.slots.length < fresh.slots.length) s.slots.push(null);

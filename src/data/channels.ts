@@ -8,9 +8,11 @@ export function coulombBarrier(z1: number, a1: number, z2: number, a2: number): 
 export type ChannelId = 'source' | 'pp' | 'pd' | 'he3' | 'alpha3' | 'cno' | 'calpha' | 'spall'
   // Phase 2: stellar burning
   | 'cc' | 'ccna' | 'nalpha' | 'nealpha' | 'mgp' | 'oo' | 'oop' | 'sialpha' | 'sp'
-  | 'salpha' | 'arp' | 'aralpha' | 'cap' | 'caalpha' | 'tip' | 'tialpha' | 'crp' | 'cralpha';
+  | 'salpha' | 'arp' | 'aralpha' | 'cap' | 'caalpha' | 'tip' | 'tialpha' | 'crp' | 'cralpha'
+  // Phase 3: neutron sources for the s-process
+  | 'n13c' | 'n22ne';
 
-export type EraId = 'beam' | 'pp' | 'helium' | 'cno' | 'cosmic' | 'carbon' | 'neon' | 'oxygen' | 'silicon';
+export type EraId = 'beam' | 'pp' | 'helium' | 'cno' | 'cosmic' | 'carbon' | 'neon' | 'oxygen' | 'silicon' | 'sprocess';
 
 /** Eras in the order the player meets them. Phase 2 adds stellar burning stages here. */
 export const ERAS: { id: EraId; name: string; blurb: string }[] = [
@@ -23,6 +25,7 @@ export const ERAS: { id: EraId; name: string; blurb: string }[] = [
   { id: 'neon', name: 'Neon burning', blurb: 'A few years left in the star\'s life' },
   { id: 'oxygen', name: 'Oxygen burning', blurb: 'Months left: the core is 2 billion K' },
   { id: 'silicon', name: 'Silicon burning', blurb: 'One day left: climbing the alpha ladder to iron' },
+  { id: 'sprocess', name: 'Neutron sources', blurb: 'Free neutrons for the s-process: see the Chart' },
 ];
 
 export interface ChannelDef {
@@ -236,6 +239,21 @@ export const CHANNELS: ChannelDef[] = [
     baseRate: 0.14, baseCost: 1e48, growth: 1.24, unlock: 'Cr', unlockText: 'Discover chromium',
     fact: 'Stars make nickel-56, not iron. It decays to cobalt-56 in 6 days and to iron-56 in 77 more. The iron in your blood was nickel first.',
     color: 0xe8590c,
+  },
+  // Phase 3: neutron sources. Their neutrons are captured on the Chart of Nuclides (core/sprocess).
+  {
+    id: 'n13c', era: 'sprocess', name: '¹³C Pocket', eq: '¹²C + p → ¹³C;  ¹³C + α → ¹⁶O + n',
+    inputs: { c12: 1, he4: 1 }, outputs: { n: 1, o16: 1 }, q: 2.216, barrier: coulombBarrier(6, 13, 2, 4),
+    baseRate: 0.2, baseCost: 1e38, growth: 1.22, unlock: 'sprocess', unlockText: 'Star Ladder: Neutron Capture',
+    fact: 'In red giants a thin layer of protons mixes into the carbon-rich shell and makes carbon-13. Its alpha captures release a slow, steady drizzle of neutrons: the main s-process, which makes half of all elements beyond iron.',
+    color: 0x9aa8ff,
+  },
+  {
+    id: 'n22ne', era: 'sprocess', name: '²²Ne Burner', eq: '¹⁴N + 2α → ²²Ne;  ²²Ne + α → ²⁵Mg + n',
+    inputs: { n14: 1, he4: 3 }, outputs: { n: 1, mg24: 1 }, q: -0.478, barrier: coulombBarrier(10, 22, 2, 4),
+    baseRate: 0.12, baseCost: 3e41, growth: 1.22, unlock: 'Zn', unlockText: 'Discover zinc',
+    fact: 'Needs 300 million kelvin: it fires in the helium flashes of giant stars and in the cores of massive ones. It costs energy, but the dense burst of neutrons it releases pushes nuclei past the branch points instead of waiting for them to decay.',
+    color: 0x6fd6ff,
   },
 ];
 

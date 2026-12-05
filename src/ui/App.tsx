@@ -9,11 +9,12 @@ import { RESEARCH } from '../data/research';
 import { game, type Tab } from '../game';
 import { ColliderPanel } from './collider';
 import { CosmosPanel } from './cosmos';
-import { IconAtom, IconBolt, IconFlask, IconGear, IconQuark, IconRing, IconStar, IconTable, IconTrophy } from './icons';
+import { IconAtom, IconBolt, IconChart, IconFlask, IconGear, IconQuark, IconRing, IconStar, IconTable, IconTrophy } from './icons';
 import { LabPanel } from './lab';
 import { Modals } from './modals';
 import { ReactorPanel } from './reactor';
 import { TablePanel } from './table';
+import { ChartPanel } from './chart';
 import { HoyleGame } from './hoyle';
 import { LabBar } from './experiments';
 import { pillsOpen, tabOpen, tutStep, TUT_DONE } from '../core/tutorial';
@@ -249,6 +250,7 @@ const TABS: { id: Tab; label: string; Icon: () => preact.JSX.Element }[] = [
   { id: 'reactor', label: 'Reactor', Icon: IconAtom },
   { id: 'collider', label: 'Collider', Icon: IconRing },
   { id: 'lab', label: 'Lab', Icon: IconFlask },
+  { id: 'chart', label: 'Chart', Icon: IconChart },
   { id: 'table', label: 'Table', Icon: IconTable },
   { id: 'cosmos', label: 'Cosmos', Icon: IconStar },
 ];
@@ -294,6 +296,7 @@ function Sheet({ sheetRef }: { sheetRef: preact.RefObject<HTMLDivElement | null>
         {tab === 'reactor' && <ReactorPanel />}
         {tab === 'collider' && <ColliderPanel />}
         {tab === 'lab' && <LabPanel />}
+        {tab === 'chart' && <ChartPanel />}
         {tab === 'table' && <TablePanel />}
         {tab === 'cosmos' && <CosmosPanel />}
       </div>

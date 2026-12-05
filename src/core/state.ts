@@ -2,6 +2,7 @@ import { CHANNELS, type ChannelId } from '../data/channels';
 import type { CompType } from '../data/components';
 import { RING_SLOTS } from '../data/components';
 import { ISO_LIST, type Iso } from '../data/isotopes';
+import { STATIONS } from '../data/nuclides';
 import type { DailyRecord, LabRun } from './experiments';
 
 export interface Slot {
@@ -80,7 +81,7 @@ export interface GameState {
   rng: number;
   lastSeen: number;
   settings: Settings;
-  stats: { taps: number; hoylePerfect: number; exotics: number; quenches: number; reactions: number };
+  stats: { taps: number; hoylePerfect: number; exotics: number; quenches: number; reactions: number; captures: number };
   seenIntro: boolean;
   /** rings built (lifetime): 1 = Booster, 2 = + Synchrotron */
   rings: number;
@@ -93,6 +94,34 @@ export interface GameState {
   lab: LabRun | null;
   /** achievement ids earned (lifetime) */
   achievements: string[];
+  /** collapse count when iron was first discovered (-1 = not yet): Phase 3 Star Ladder rungs count from here */
+  ironAt: number;
+  /** seed iron-56 inherited from earlier stars' cores (metallicity), atoms */
+  metal: number;
+  /** the s-process zone this run (core/sprocess) */
+  spro: SProcess;
+  /** Hot Cell: sealed radioactive isotopes by branch station symbol, atoms (survives collapses) */
+  hot: Record<string, number>;
+  /** lifetime atoms taken down each branch point's capture route, by station symbol */
+  bmade: Record<string, number>;
+}
+
+export interface SProcess {
+  /** nuclei climbing each station (data/nuclides STATIONS order) */
+  x: number[];
+  /** nuclei parked at each station's branch isotope, waiting to decay */
+  w: number[];
+  /** station index the exposure is aimed at by hand (-1 = follow the next discovery) */
+  aim: number;
+  /** player's choice to let the Exposure Controller aim */
+  auto: boolean;
+}
+
+/** A new s-process zone aims at copper, the first element past the iron group. */
+export const FIRST_AIM = 3;
+
+export function freshSpro(): SProcess {
+  return { x: new Array(STATIONS.length).fill(0), w: new Array(STATIONS.length).fill(0), aim: FIRST_AIM, auto: true };
 }
 
 export const SAVE_VERSION = 1;
@@ -152,7 +181,7 @@ export function newGame(now = Date.now()): GameState {
     rng: (now % 2147483646) + 1,
     lastSeen: now,
     settings: { sound: true, music: true, haptics: true, quality: 'high', buyMode: 1, autoBuy: true, autoUpgrade: true, autoResearch: true, fold: [], notation: 'std', reduceMotion: 'auto', cards: 'compact' },
-    stats: { taps: 0, hoylePerfect: 0, exotics: 0, quenches: 0, reactions: 0 },
+    stats: { taps: 0, hoylePerfect: 0, exotics: 0, quenches: 0, reactions: 0, captures: 0 },
     seenIntro: false,
     tut: 0,
     expDone: {},
@@ -160,6 +189,11 @@ export function newGame(now = Date.now()): GameState {
     lab: null,
     rings: 1,
     achievements: [],
+    ironAt: -1,
+    metal: 0,
+    spro: freshSpro(),
+    hot: {},
+    bmade: {},
   };
 }
 

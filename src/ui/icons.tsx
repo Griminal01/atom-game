@@ -41,6 +41,14 @@ export const IconTable = () => (
   </svg>
 );
 
+export const IconChart = () => (
+  <svg viewBox="0 0 24 24" {...s}>
+    <path d="M3 21h18M3 21V3" opacity="0.5" />
+    <path d="M6 18h3v-3h3v-3h3v-3h3v-3" />
+    <circle cx="18" cy="6" r="1.6" fill="currentColor" />
+  </svg>
+);
+
 export const IconStar = () => (
   <svg viewBox="0 0 24 24" {...s}>
     <path d="M12 2.5l2.4 6.2 6.6.4-5.1 4.2 1.7 6.4L12 16.2l-5.6 3.5 1.7-6.4L3 9.1l6.6-.4z" />

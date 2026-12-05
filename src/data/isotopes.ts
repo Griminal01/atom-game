@@ -1,5 +1,7 @@
 export type Iso = 'p' | 'd' | 'he3' | 'he4' | 'c12' | 'n14' | 'o16' | 'li7' | 'be9' | 'b11'
-  | 'f19' | 'ne20' | 'na23' | 'mg24' | 'al27' | 'si28' | 'p31' | 's32' | 'cl35' | 'ar36' | 'k39' | 'ca40' | 'sc45' | 'ti44' | 'v51' | 'cr48' | 'mn55' | 'ni56' | 'co56' | 'fe56';
+  | 'f19' | 'ne20' | 'na23' | 'mg24' | 'al27' | 'si28' | 'p31' | 's32' | 'cl35' | 'ar36' | 'k39' | 'ca40' | 'sc45' | 'ti44' | 'v51' | 'cr48' | 'mn55' | 'ni56' | 'co56' | 'fe56'
+  // Phase 3: free neutrons, captured the step they're made
+  | 'n';
 
 export interface IsoDef {
   id: Iso;
@@ -41,6 +43,7 @@ export const ISOTOPES: Record<Iso, IsoDef> = {
   ni56: { id: 'ni56', label: '⁵⁶Ni', el: 'Ni', z: 28, n: 28 },
   co56: { id: 'co56', label: '⁵⁶Co', el: 'Co', z: 27, n: 29 },
   fe56: { id: 'fe56', label: '⁵⁶Fe', el: 'Fe', z: 26, n: 30 },
+  n: { id: 'n', label: 'n', el: 'n', z: 0, n: 1 },
 };
 
 export const ISO_LIST = Object.keys(ISOTOPES) as Iso[];

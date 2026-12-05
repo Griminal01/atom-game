@@ -317,7 +317,7 @@ function CollapseConfirm() {
           ))}
         </div>
       )}
-      <LadderReveal rungs={rungsAt(n)} title="It also brings" />
+      <LadderReveal rungs={rungsAt(s, n)} title="It also brings" />
       <div class="row" style={{ gap: '8px', marginTop: '12px' }}>
         <button class="btn grow" style={{ height: '48px' }} onClick={() => game.closeModal()}>Not yet</button>
         <button class="buy ok gold wide grow" style={{ width: 'auto' }} onClick={() => { game.closeModal(); game.collapse(pickable ? pick : undefined); }}><span class="x">Collapse</span></button>
@@ -329,9 +329,10 @@ function CollapseConfirm() {
 function Collapsed({ gain }: { gain: number }) {
   const s = game.s;
   const st = STAR_BY_ID[s.star] ?? STARS[0];
-  const rungs = rungsAt(s.collapses);
+  const rungs = rungsAt(s, s.collapses);
   const first = s.collapses === 1;
   const goCollider = rungs.some((r) => r.feature === 'steering');
+  const goChart = rungs.some((r) => r.feature === 'sprocess' || r.feature === 'hotcell' || r.feature === 'autoaim');
   return (
     <>
       <div class="kicker" style={{ color: starColor(st) }}>A new star ignites · Star {s.collapses + 1}</div>
@@ -344,8 +345,8 @@ function Collapsed({ gain }: { gain: number }) {
       </div>
       <LadderReveal rungs={rungs} title="New on the Star Ladder" />
       {first && <div class="lead" style={{ marginTop: '10px' }}>Spend Stardust on the constellation in the Cosmos tab. Each lit star is permanent. Look for Cosmic Rays: some elements can't be made in stars at all.</div>}
-      <button class="buy ok gold wide" style={{ marginTop: '12px' }} onClick={() => { game.closeModal(); game.tab.value = goCollider ? 'collider' : 'cosmos'; game.bump(); }}>
-        <span class="x">{goCollider ? 'Open the Collider' : 'Open the Cosmos'}</span>
+      <button class="buy ok gold wide" style={{ marginTop: '12px' }} onClick={() => { game.closeModal(); game.tab.value = goChart ? 'chart' : goCollider ? 'collider' : 'cosmos'; game.bump(); }}>
+        <span class="x">{goChart ? 'Open the Chart' : goCollider ? 'Open the Collider' : 'Open the Cosmos'}</span>
       </button>
     </>
   );

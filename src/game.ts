@@ -6,7 +6,7 @@ import { signal } from '@preact/signals';
 import { synth } from './audio/synth';
 import { beatError } from './beat';
 import * as A from './core/actions';
-import { fmtEnergy, setNotation } from './core/format';
+import { fmtEnergy, fmtNum, setNotation } from './core/format';
 import {
   canCollapse, channelUnlocked, stardustGain, colliderStats, computeMods, nextDiscovery, nextMilestone, placeCost, upgradeCost,
   MILESTONE_EVERY,
@@ -27,11 +27,12 @@ import { loadGame, saveGame, wipeGame } from './platform/storage';
 import { Renderer, type Popup } from './render/scene';
 import { tabOpen, TUT_DONE, TUT_STEPS, type TutTab } from './core/tutorial';
 import * as St from './core/steering';
+import * as Sp from './core/sprocess';
 import { applyUpdate, initUpdates } from './platform/update';
 import * as X from './core/experiments';
 import type { LabResult } from './core/experiments';
 
-export type Tab = 'reactor' | 'collider' | 'lab' | 'table' | 'cosmos';
+export type Tab = 'reactor' | 'collider' | 'lab' | 'chart' | 'table' | 'cosmos';
 
 export type Modal =
   | { k: 'discovery'; sym: string; quarks: number }
@@ -48,12 +49,13 @@ export interface Toast { id: number; text: string; sub?: string; color?: string;
 
 const SIM_DT = 0.1;
 
-const TAB_ORDER: TutTab[] = ['reactor', 'collider', 'lab', 'table', 'cosmos'];
-const TAB_LABEL: Record<TutTab, string> = { reactor: 'Reactor', collider: 'Collider', lab: 'Lab', table: 'Periodic Table', cosmos: 'Cosmos' };
+const TAB_ORDER: TutTab[] = ['reactor', 'collider', 'lab', 'chart', 'table', 'cosmos'];
+const TAB_LABEL: Record<TutTab, string> = { reactor: 'Reactor', collider: 'Collider', lab: 'Lab', chart: 'Chart of Nuclides', table: 'Periodic Table', cosmos: 'Cosmos' };
 const TAB_BLURB: Record<TutTab, string> = {
   reactor: '',
   collider: 'Build and upgrade the ring itself.',
   lab: 'Spend Data on research.',
+  chart: 'Catch neutrons and climb past iron.',
   table: 'Track every element you discover.',
   cosmos: 'Where stars end, and begin again.',
 };
@@ -91,7 +93,7 @@ class Game {
   private openTabs = new Set<Tab>();
 
   /** smoothed rates for display */
-  rate = { energy: 0, data: 0, photo: 0, decay: 0, reactions: {} as Partial<Record<ChannelId, number>>, util: {} as Partial<Record<ChannelId, number>> };
+  rate = { energy: 0, data: 0, photo: 0, decay: 0, neutrons: 0, used: 0, feed: 0, nn: 8, heat: 0, reactions: {} as Partial<Record<ChannelId, number>>, util: {} as Partial<Record<ChannelId, number>> };
   /** what one more level of each reaction is worth, refreshed every couple of seconds */
   advice: Advice = { base: 0, per: {} };
   private adviceAt = 0;
@@ -206,6 +208,12 @@ class Game {
     this.rate.data = this.rate.data * (1 - k) + (res.data / SIM_DT) * k;
     this.rate.photo = this.rate.photo * (1 - k) + (res.photo / SIM_DT) * k;
     this.rate.decay = this.rate.decay * (1 - k) + (res.decay / SIM_DT) * k;
+    const sp = res.spro;
+    this.rate.neutrons = this.rate.neutrons * (1 - k) + ((sp?.n ?? 0) / SIM_DT) * k;
+    this.rate.used = this.rate.used * (1 - k) + ((sp?.used ?? 0) / SIM_DT) * k;
+    this.rate.feed = this.rate.feed * (1 - k) + ((sp?.feed ?? 0) / SIM_DT) * k;
+    this.rate.heat = this.rate.heat * (1 - k) + ((sp?.heat ?? 0) / SIM_DT) * k;
+    if (sp && sp.n > 0) this.rate.nn = sp.nn;
     for (const c of CHANNELS) {
       const r = (res.reactions[c.id] ?? 0) / SIM_DT;
       this.rate.reactions[c.id] = (this.rate.reactions[c.id] ?? 0) * (1 - k) + r * k;
@@ -321,6 +329,32 @@ class Game {
       this.newTabs.value = new Set([...this.newTabs.value, t]);
       this.toast(`${TAB_LABEL[t]} unlocked`, TAB_BLURB[t], '#b28dff');
     }
+  }
+
+  /** Aim the s-process exposure at a station on the Chart (-1 = follow the next discovery). */
+  aimAt(i: number): void {
+    this.s.spro.aim = i;
+    this.s.spro.auto = i < 0;
+    synth.buy();
+    haptic.tap();
+    this.bump();
+  }
+
+  /** Hand the aim to the Exposure Controller, or take it back. */
+  setAutoAim(on: boolean): void {
+    this.s.spro.auto = on;
+    if (on) this.s.spro.aim = -1;
+    this.bump();
+  }
+
+  /** Seal a branch point's parked isotopes into the Hot Cell. */
+  seal(sym: string): void {
+    const n = Sp.sealHot(this.s, sym);
+    if (n <= 0) return;
+    synth.milestone();
+    haptic.milestone();
+    this.toast('Sealed in the Hot Cell', `${fmtNum(n)} nuclei: their heat now boosts every run`, '#ffb14d');
+    this.bump();
   }
 
   /** Switch tab from the bottom bar or a prompt. */
@@ -607,7 +641,7 @@ class Game {
 
   private swapState(next: GameState): void {
     this.s = next;
-    this.rate = { energy: 0, data: 0, photo: 0, decay: 0, reactions: {}, util: {} };
+    this.rate = { energy: 0, data: 0, photo: 0, decay: 0, neutrons: 0, used: 0, feed: 0, nn: 8, heat: 0, reactions: {}, util: {} };
     this.slot.value = null;
     this.moveFrom.value = null;
     this.renderer.setRings(this.s.rings, false);

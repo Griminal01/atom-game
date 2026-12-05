@@ -8,6 +8,7 @@ import {
 } from './rules';
 import { rand, type GameState } from './state';
 import { driftOrbit } from './steering';
+import { hotDecay, share22From, sprocess, type SProStep } from './sprocess';
 
 export type SimEvent =
   | { k: 'discovery'; sym: string; quarks: number }
@@ -38,6 +39,8 @@ export interface TickResult {
   decay: number;
   /** energy lost to iron photodisintegration this step (already taken off `energy`) */
   photo: number;
+  /** the s-process this step, when it ran */
+  spro?: SProStep;
 }
 
 export function emptyResult(): TickResult {
@@ -183,6 +186,13 @@ export function tick(s: GameState, dt: number, opts: TickOpts = {}): TickResult 
   const unlockedBefore = CHANNELS.filter((d) => channelUnlocked(s, d.id, m)).map((d) => d.id);
 
   produce(s, dt, m, c, out);
+  if (s.stocks.n > 0 || s.spro.w.some((w) => w > 0)) {
+    const e0 = s.energy;
+    out.spro = sprocess(s, dt, m, 1e6 * m.energy * discoveryMult(s), share22From(out.reactions.n13c ?? 0, out.reactions.n22ne ?? 0));
+    out.energy += s.energy - e0;
+    out.decay += out.spro.heat * m.decay * 1e6 * m.energy * discoveryMult(s);
+  }
+  hotDecay(s, dt);
   decay(s, dt, m, out);
   photodisintegrate(s, dt, m, out);
 
@@ -203,6 +213,8 @@ export function tick(s: GameState, dt: number, opts: TickOpts = {}): TickResult 
       s.quarks += d.quarks;
       out.events.push({ k: 'discovery', sym: d.sym, quarks: d.quarks });
       // carbon burning needs more beam than one ring gives: the Synchrotron comes online
+      // Phase 3's Star Ladder rungs count from the collapse that first found iron
+      if (d.sym === 'Fe' && s.ironAt < 0 && !s.lab) s.ironAt = s.collapses;
       if (d.sym === RING2_AT && s.rings < 2) {
         s.rings = 2;
         out.events.push({ k: 'ring', n: 2 });

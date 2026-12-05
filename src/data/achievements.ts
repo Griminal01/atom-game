@@ -3,8 +3,10 @@ export { ACH_BONUS } from '../core/rules';
 import type { GameState } from '../core/state';
 import { EXPERIMENTS } from '../core/experiments';
 import { RESEARCH } from './research';
+import { ALL_CELLS } from './nuclides';
+import { chartedCells } from '../core/sprocess';
 
-export type AchCat = 'elements' | 'energy' | 'reactor' | 'collider' | 'hands' | 'stars' | 'lab';
+export type AchCat = 'elements' | 'energy' | 'reactor' | 'collider' | 'hands' | 'stars' | 'lab' | 'nuclides';
 
 export interface AchievementDef {
   id: string;
@@ -24,6 +26,7 @@ export const ACH_CATS: { id: AchCat; name: string }[] = [
   { id: 'hands', name: 'Hands-on' },
   { id: 'stars', name: 'Stars' },
   { id: 'lab', name: 'Lab' },
+  { id: 'nuclides', name: 'Nuclides' },
 ];
 
 const has = (s: GameState, ...syms: string[]) => syms.every((x) => s.discovered.includes(x));
@@ -115,6 +118,31 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'exp1', cat: 'lab', name: 'Mad Scientist', desc: 'Complete an Experiment', test: (s) => Object.keys(s.expDone).length >= 1 },
   { id: 'expall', cat: 'lab', name: 'Control Group', desc: 'Complete every Experiment', test: (s) => EXPERIMENTS.every((e) => s.expDone[e.id] !== undefined) },
   { id: 'daily7', cat: 'lab', name: 'Lab Routine', desc: 'Play 7 Daily Experiments', test: (s) => s.daily.history.length >= 7 },
+
+  // nuclides (Phase 3)
+  { id: 'cu', cat: 'nuclides', name: 'Past the Wall', desc: 'Discover copper', test: (s) => has(s, 'Cu'),
+    fact: 'Fusion stops at iron. Everything heavier was built one captured neutron at a time, or in a neutron-star merger.' },
+  { id: 'sr', cat: 'nuclides', name: 'First Peak', desc: 'Discover strontium', test: (s) => has(s, 'Sr'),
+    fact: 'Strontium-88 has 50 neutrons, a magic number. It barely catches more, so the s-process piles up there.' },
+  { id: 'tc', cat: 'nuclides', name: 'Merrill’s Star', desc: 'Discover technetium', test: (s) => has(s, 'Tc'),
+    fact: 'Paul Merrill saw technetium in red giants in 1952. With no stable isotope, it had to be freshly made.' },
+  { id: 'ba', cat: 'nuclides', name: 'Barium Star', desc: 'Discover barium', test: (s) => has(s, 'Ba'),
+    fact: 'Barium stars got their barium from a companion that died as an AGB star and dumped s-process matter on them.' },
+  { id: 'au', cat: 'nuclides', name: 'Fool’s Gold', desc: 'Discover gold', test: (s) => has(s, 'Au'),
+    fact: 'The s-process makes only about 6% of the gold in the Solar System. The rest came from neutron-star mergers.' },
+  { id: 'pb', cat: 'nuclides', name: 'Doubly Magic', desc: 'Discover lead', test: (s) => has(s, 'Pb'),
+    fact: 'Lead-208 has 82 protons and 126 neutrons, both magic numbers: one of the most stable nuclei there is.' },
+  { id: 'bi', cat: 'nuclides', name: 'End of the Line', desc: 'Discover bismuth', test: (s) => has(s, 'Bi'),
+    fact: 'Bismuth-209 is the heaviest nucleus the s-process can make. Its next capture sends it round the Pb–Bi cycle.' },
+  { id: 'po', cat: 'nuclides', name: 'The Pb–Bi Cycle', desc: 'Discover polonium', test: (s) => has(s, 'Po'),
+    fact: 'Marie Curie named polonium after Poland in 1898. Its alpha decay kept the Lunokhod rovers warm on the Moon.' },
+  { id: 'chart50', cat: 'nuclides', name: 'Cartographer', desc: 'Chart 50 isotopes', test: (s) => chartedCells(s) >= 50 },
+  { id: 'chart150', cat: 'nuclides', name: 'Valley of Stability', desc: 'Chart 150 isotopes', test: (s) => chartedCells(s) >= 150 },
+  { id: 'chartall', cat: 'nuclides', name: 'Segrè Chart', desc: `Chart all ${ALL_CELLS} isotopes on the s-process path`, test: (s) => chartedCells(s) >= ALL_CELLS,
+    fact: 'Charts of Z against N are often called Segrè charts, after Emilio Segrè, who co-discovered technetium in 1937.' },
+  { id: 'hot', cat: 'nuclides', name: 'Hot Cell', desc: 'Seal an isotope into the Hot Cell', test: (s) => Object.keys(s.hot).length > 0,
+    fact: 'Voyager 1 still runs on plutonium-238 decay heat, launched in 1977.' },
+  { id: 'el83', cat: 'elements', name: 'Heavy Metal', desc: 'Discover every element up to bismuth', test: (s) => s.discovered.length >= 83 },
 ];
 
 export const ACH_BY_ID: Record<string, AchievementDef> = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a]));

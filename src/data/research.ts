@@ -1,7 +1,7 @@
 import type { Mods } from '../core/mods';
 import type { Feature } from './ladder';
 
-export type Branch = 'magnets' | 'accel' | 'optics' | 'detect' | 'cryo' | 'theory' | 'auto';
+export type Branch = 'magnets' | 'accel' | 'optics' | 'detect' | 'cryo' | 'theory' | 'auto' | 'neutron';
 
 export interface ResearchDef {
   id: string;
@@ -26,10 +26,11 @@ export const BRANCHES: { id: Branch; name: string; blurb: string }[] = [
   { id: 'cryo', name: 'Cryogenics', blurb: 'Cooling, heat and quenches' },
   { id: 'theory', name: 'Nuclear Theory', blurb: 'Reaction rates and barriers' },
   { id: 'auto', name: 'Automation', blurb: 'Let the control room run itself' },
+  { id: 'neutron', name: 'Neutron Physics', blurb: 'The s-process: catch neutrons up the Chart' },
 ];
 
 export const BRANCH_COLOR: Record<Branch, string> = {
-  magnets: '#4d8bff', accel: '#ffa94d', optics: '#69db7c', detect: '#c77dff', cryo: '#66e3ff', theory: '#ffd43b', auto: '#ff8cc6',
+  magnets: '#4d8bff', accel: '#ffa94d', optics: '#69db7c', detect: '#c77dff', cryo: '#66e3ff', theory: '#ffd43b', auto: '#ff8cc6', neutron: '#9aa8ff',
 };
 
 export const RESEARCH: ResearchDef[] = [
@@ -186,6 +187,24 @@ export const RESEARCH: ResearchDef[] = [
     desc: 'Offline earnings cap +3 h.', apply: (m) => { m.offlineCapH += 3; } },
   { id: 'twin2', name: 'Digital Twin', branch: 'auto', x: 1, y: 4, cost: 9.6e7, req: ['grant', 'nightshift'],
     desc: 'All reactions +10%, collider parts cost 10% less.', apply: (m) => { m.allRate *= 1.1; m.compDiscount *= 0.9; } },
+
+  // ------------------------------------------------------------ neutron physics (Phase 3)
+  { id: 'ntof', name: 'Time-of-Flight', branch: 'neutron', x: 1, y: 0, cost: 4e5, req: [], gate: 'sprocess',
+    desc: 'Capture cross-sections ×1.5. CERN\'s n_TOF times neutrons down a 185 m flight path to measure how readily nuclei catch them.', apply: (m) => { m.capture *= 1.5; } },
+  { id: 'foils', name: 'Activation Foils', branch: 'neutron', x: 0, y: 1, cost: 1.5e6, req: ['ntof'], gate: 'sprocess',
+    desc: '¹³C Pocket ×2. Thin gold foils that turn radioactive count the neutrons that hit them.', apply: (m) => { m.channel.n13c *= 2; } },
+  { id: 'borated', name: 'Borated Shielding', branch: 'neutron', x: 2, y: 1, cost: 4e6, req: ['ntof'], gate: 'sprocess',
+    desc: 'Neutrons lost to poisons −30%. Boron swallows stray neutrons before they go anywhere useful.', apply: (m) => { m.poison *= 0.7; } },
+  { id: 'c6d6', name: 'C₆D₆ Detectors', branch: 'neutron', x: 0, y: 2, cost: 1.2e7, req: ['foils'], gate: 'sprocess',
+    desc: 'Capture cross-sections ×1.5. Deuterated benzene sees the capture gamma rays and almost ignores the neutrons.', apply: (m) => { m.capture *= 1.5; } },
+  { id: 'mixing', name: 'Proton Mixing', branch: 'neutron', x: 1, y: 2, cost: 2.5e7, req: ['foils', 'borated'], gate: 'sprocess',
+    desc: '¹³C Pocket ×2. How many protons leak into the carbon shell sets the size of the ¹³C pocket.', apply: (m) => { m.channel.n13c *= 2; } },
+  { id: 'pulses', name: 'Thermal Pulses', branch: 'neutron', x: 2, y: 2, cost: 6e7, req: ['borated'], gate: 'sprocess',
+    desc: '²²Ne Burner ×2, neutron density +0.5 orders of magnitude. Helium flashes every few thousand years fire the neon-22 source.', apply: (m) => { m.channel.n22ne *= 2; m.density += 0.5; } },
+  { id: 'thermo', name: 'Thermocouples', branch: 'neutron', x: 0, y: 3, cost: 1.5e8, req: ['c6d6'], gate: 'sprocess',
+    desc: 'Decay heat ×3, Hot Cell +50%. An RTG turns heat into power with thermocouples: no moving parts at all.', apply: (m) => { m.decay *= 3; m.hotCell *= 1.5; } },
+  { id: 'dredge', name: 'Third Dredge-Up', branch: 'neutron', x: 2, y: 3, cost: 4e8, req: ['mixing', 'pulses'], gate: 'sprocess',
+    desc: 'The next star inherits 15% more of the seed pool. Convection carries s-process matter to the surface, where winds spread it into space.', apply: (m) => { m.seedKeep += 0.15; } },
 ];
 
 export const RESEARCH_BY_ID = Object.fromEntries(RESEARCH.map((r) => [r.id, r]));

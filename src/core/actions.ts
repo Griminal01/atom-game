@@ -11,6 +11,7 @@ import {
   paperCost, refineCost, refineMaxAffordable, refineUnlocked, researchAvailable, researchFrontier, stardustGain, upgradeCost,
 } from './rules';
 import { burst, addAtoms, type ExoticKind, type TickResult } from './sim';
+import { sproCollapse } from './sprocess';
 import { freshChannels, freshSlots, freshStocks, type GameState } from './state';
 
 export function buyChannel(s: GameState, id: ChannelId, mode: 1 | 10 | 0 = 1): number {
@@ -163,6 +164,7 @@ export function collapse(s: GameState, nextStar?: string): number {
   const open = STARS.slice(0, starsUnlocked(s.collapses)).map((x) => x.id);
   s.star = featureOpen(s, 'starpick') && nextStar && open.includes(nextStar) ? nextStar : defaultStar(s.collapses);
   const m = computeMods(s);
+  sproCollapse(s, m); // the iron core seeds the next star (before the stocks reset)
   s.energy = m.startEnergy;
   s.runEnergy = 0;
   s.stocks = freshStocks();

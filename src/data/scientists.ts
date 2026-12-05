@@ -86,6 +86,31 @@ export const SCIENTISTS: ScientistDef[] = [
     perk: (l) => `Photodisintegration −${Math.round((1 - 1 / (1 + 0.08 * l)) * 100)}%, Stardust ×${(1 + 0.1 * l).toFixed(1)}`,
     apply: (m, l) => { m.photo /= 1 + 0.08 * l; m.stardust *= 1 + 0.1 * l; },
   },
+  // Phase 3: the s-process
+  {
+    id: 'merrill', name: 'Paul Merrill', years: '1887–1961', title: 'Technetium Stars',
+    bio: 'In 1952 he found technetium lines in the spectra of red giants. Technetium has no stable isotope, so those stars had to be making it: the first proof that elements are being built right now.',
+    color: '#b197fc', initials: 'PM', recruitQuarks: 50, unlock: 'Tc',
+    levelCost: (l) => 6000 * Math.pow(3, l),
+    perk: (l) => `¹³C Pocket & ²²Ne Burner ×${(1 + 0.5 * l).toFixed(1)}`,
+    apply: (m, l) => { m.channel.n13c *= 1 + 0.5 * l; m.channel.n22ne *= 1 + 0.5 * l; },
+  },
+  {
+    id: 'cameron', name: 'Alastair Cameron', years: '1925–2005', title: 'The Chalk River Report',
+    bio: 'Working alone at Chalk River in Canada in 1957, he reached the same picture of element-building as B²FH. He later proposed that the Moon formed in a giant impact.',
+    color: '#63e6be', initials: 'AC', recruitQuarks: 60, unlock: 'Sr',
+    levelCost: (l) => 10000 * Math.pow(3, l),
+    perk: (l) => `Seed pool kept +${4 * l}%, capture ×${(1 + 0.15 * l).toFixed(2)}`,
+    apply: (m, l) => { m.seedKeep += 0.04 * l; m.capture *= 1 + 0.15 * l; },
+  },
+  {
+    id: 'clayton', name: 'Donald Clayton', years: '1935–2020', title: 'The σN Curve',
+    bio: 'In 1961, with Fowler and colleagues, he showed how the s-process abundances follow from neutron exposure and cross-sections alone. He also predicted that supernovae would glow in the gamma rays of cobalt-56.',
+    color: '#ffa8a8', initials: 'DC', recruitQuarks: 75, unlock: 'Ba',
+    levelCost: (l) => 20000 * Math.pow(3, l),
+    perk: (l) => `Capture ×${(1 + 0.25 * l).toFixed(2)}, poisons −${Math.round((1 - Math.pow(0.9, l)) * 100)}%, decay heat ×${(1 + 0.5 * l).toFixed(1)}`,
+    apply: (m, l) => { m.capture *= 1 + 0.25 * l; m.poison *= Math.pow(0.9, l); m.decay *= 1 + 0.5 * l; },
+  },
 ];
 
 export const SCIENTIST_BY_ID = Object.fromEntries(SCIENTISTS.map((s) => [s.id, s]));

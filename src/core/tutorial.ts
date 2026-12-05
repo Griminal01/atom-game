@@ -6,8 +6,9 @@
  */
 import { canCollapse, channelCost, computeMods } from './rules';
 import type { GameState } from './state';
+import { sproOpen } from './sprocess';
 
-export type TutTab = 'reactor' | 'collider' | 'lab' | 'table' | 'cosmos';
+export type TutTab = 'reactor' | 'collider' | 'lab' | 'chart' | 'table' | 'cosmos';
 
 export interface TutStep {
   id: string;
@@ -89,6 +90,7 @@ export function tabOpen(s: GameState, tab: TutTab): boolean {
     case 'reactor': return s.tut >= at('pp');
     case 'collider': return s.tut >= at('ring');
     case 'lab': return s.tut >= at('lab') || s.data > 0 || s.research.length > 0;
+    case 'chart': return sproOpen(s);
     case 'table': return s.tut >= TUT_DONE || s.discovered.length > 1;
     case 'cosmos': return s.collapses > 0 || s.discovered.includes('C') || canCollapse(s);
   }

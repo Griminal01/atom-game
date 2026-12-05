@@ -37,6 +37,13 @@ export interface Mods {
   autoResearch: boolean; // Grant Committee: buys affordable research
   autoHoyle: boolean; // Resonance Lock-in: missed Hoyle windows resolve as Good
   noResearch: boolean; // Grant Freeze experiment
+  // Phase 3: the s-process
+  capture: number; // neutron capture cross-sections (>1 is faster climbing)
+  poison: number; // neutrons lost to light poisons (<1 is good)
+  seedKeep: number; // share of the seed pool a new star inherits
+  hotCell: number; // Hot Cell heat → energy multiplier strength
+  density: number; // extra orders of magnitude of neutron density at branch points
+  autoAim: boolean; // Exposure Controller: aims at the next discovery
 }
 
 export function baseMods(): Mods {
@@ -68,5 +75,11 @@ export function baseMods(): Mods {
     autoResearch: false,
     autoHoyle: false,
     noResearch: false,
+    capture: 1,
+    poison: 1,
+    seedKeep: 0.6,
+    hotCell: 0.1,
+    density: 0,
+    autoAim: false,
   };
 }
