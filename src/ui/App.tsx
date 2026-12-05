@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { updateState } from '../platform/update';
 import { fmtEnergy, fmtNum, fmtTime } from '../core/format';
 import { canCollapse, colliderStats, computeMods, photoShare, researchAvailable, stardustGain } from '../core/rules';
 import { CHANNEL_BY_ID } from '../data/channels';
@@ -60,7 +61,7 @@ function Hud() {
   const s = game.s;
   return (
     <div class="hud-row">
-      <button class="icon-btn" aria-label="Settings" onClick={() => game.showModal({ k: 'settings' })}>
+      <button class={`icon-btn ${updateState.value === 'ready' ? 'has-update' : ''}`} aria-label={updateState.value === 'ready' ? 'Settings: update ready' : 'Settings'} onClick={() => game.showModal({ k: 'settings' })}>
         <IconGear />
       </button>
       <div class="energy">

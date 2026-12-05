@@ -7,6 +7,7 @@ import { game, type Modal } from '../game';
 import { nucleusDataUrl } from '../render/textures';
 import { IconBolt, IconData, IconDust, IconQuark } from './icons';
 import { LabDone, LabStart } from './experiments';
+import { applyUpdate, check as checkUpdate, fmtBuild, updateState } from '../platform/update';
 import { RUNG, rungsAt } from '../data/ladder';
 import { STARS, STAR_BY_ID, defaultStar, fmtTemp, starsUnlocked } from '../data/stars';
 import { LadderReveal, StarLine, StarOrb, starColor } from './star';
@@ -142,6 +143,25 @@ function Toggle({ on, onClick }: { on: boolean; onClick: () => void }) {
   return <button class={`toggle ${on ? 'on' : ''}`} role="switch" aria-checked={on} onClick={onClick} />;
 }
 
+/** Which version this is, and a way to get the newest one: an installed app has no refresh button. */
+function UpdateRow() {
+  const st = updateState.value;
+  const label = st === 'ready' ? 'Update now' : st === 'checking' ? 'Checking…' : st === 'latest' ? 'Up to date ✓' : st === 'offline' ? 'Offline: try later' : 'Check for updates';
+  return (
+    <div class={`update-row ${st}`}>
+      <div class="grow">
+        <div class="ur-k">Version</div>
+        <div class="ur-v num">{fmtBuild()}</div>
+        {st === 'ready' && <div class="ur-note">A new version has downloaded. Your game is saved first.</div>}
+      </div>
+      <button class={st === 'ready' ? 'buy ok gold' : 'btn'} disabled={st === 'checking'}
+        onClick={() => { if (st === 'ready') applyUpdate(); else void checkUpdate(); }}>
+        <span class="x">{label}</span>
+      </button>
+    </div>
+  );
+}
+
 function Settings() {
   game.version.value;
   const st = game.s.settings;
@@ -151,6 +171,7 @@ function Settings() {
   return (
     <>
       <h2>Settings</h2>
+      <UpdateRow />
       <div class="setting"><span>Sound effects</span><Toggle on={st.sound} onClick={() => game.setSetting('sound', !st.sound)} /></div>
       <div class="setting"><span>Ambient hum</span><Toggle on={st.music} onClick={() => game.setSetting('music', !st.music)} /></div>
       <div class="setting"><span>Haptics</span><Toggle on={st.haptics} onClick={() => game.setSetting('haptics', !st.haptics)} /></div>

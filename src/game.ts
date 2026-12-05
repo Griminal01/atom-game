@@ -27,6 +27,7 @@ import { loadGame, saveGame, wipeGame } from './platform/storage';
 import { Renderer, type Popup } from './render/scene';
 import { tabOpen, TUT_DONE, TUT_STEPS, type TutTab } from './core/tutorial';
 import * as St from './core/steering';
+import { applyUpdate, initUpdates } from './platform/update';
 import * as X from './core/experiments';
 import type { LabResult } from './core/experiments';
 
@@ -144,6 +145,10 @@ class Game {
       }
     });
     window.addEventListener('pagehide', () => saveGame(this.s));
+    initUpdates({
+      save: () => saveGame(this.s),
+      onReady: () => { this.toast('New version ready', 'Tap Update, or it updates itself next time you open the app', '#5ce1ff', { label: 'UPDATE', fn: applyUpdate }); this.bump(); },
+    });
     // unlock audio on first interaction
     const unlock = () => { synth.unlock(); };
     window.addEventListener('pointerdown', unlock, { passive: true });
