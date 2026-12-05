@@ -44,7 +44,7 @@ interface Particle {
   onDone?: () => void;
 }
 
-interface Popup { t: Text; life: number; max: number; vy: number }
+export interface Popup { t: Text; life: number; max: number; vy: number; y0: number }
 
 interface Exotic {
   root: Container;
@@ -116,6 +116,8 @@ export class Renderer {
   private floaters: { s: Sprite; a: number; r: number; w: number; bob: number }[] = [];
   private floaterKey = '';
   private shake = 0;
+  /** reduce motion: no shake, softer flashes */
+  calm = false;
   private bloom: AdvancedBloomFilter | null = null;
   private shock: ShockwaveFilter | null = null;
   private shockT = -1;
@@ -129,6 +131,18 @@ export class Renderer {
   onExoticCatch: (kind: ExoticKind) => void = () => {};
   onLowFps: () => void = () => {};
 
+  /** Back to full frame rate (a touch, or something worth watching). */
+  wake(): void {
+    this.touchedAt = performance.now();
+    if (this.dozing) { this.dozing = false; this.app.ticker.maxFPS = 0; this.fpsAvg = 60; }
+  }
+
+  private cineActive(): boolean { return this.cine.children.length > 0; }
+  /** last touch anywhere; after a while untouched the scene drops to 30 fps to save battery */
+  private touchedAt = performance.now();
+  private dozing = false;
+  private static readonly DOZE_MS = 45000;
+
   async init(host: HTMLElement, quality: Quality): Promise<void> {
     this.quality = quality;
     await this.app.init({
@@ -140,6 +154,8 @@ export class Renderer {
       powerPreference: 'high-performance',
     });
     host.appendChild(this.app.canvas);
+    window.addEventListener('pointerdown', () => this.wake(), { passive: true });
+    window.addEventListener('wheel', () => this.wake(), { passive: true });
     const st = this.app.stage;
     st.addChild(this.root);
     this.root.addChild(this.bg, this.stars, this.ringGlow, this.ringG, this.glowLayer, this.slotLayer, this.nucleiLayer, this.exoticLayer, this.popupLayer, this.cine);
@@ -270,7 +286,12 @@ export class Renderer {
   private frame(dt: number): void {
     dt = Math.min(dt, 0.1);
     this.fpsAvg = this.fpsAvg * 0.98 + (1 / Math.max(dt, 1e-3)) * 0.02;
-    if (this.quality !== 'low' && this.fpsAvg < 35 && performance.now() > 15000) {
+    if (!this.dozing && performance.now() - this.touchedAt > Renderer.DOZE_MS && !this.cineActive()) {
+      this.dozing = true;
+      this.app.ticker.maxFPS = 30;
+    }
+    // the dozing cap is deliberate; only judge the device while it is awake
+    if (!this.dozing && this.quality !== 'low' && this.fpsAvg < 35 && performance.now() > 15000) {
       this.fpsAvg = 60;
       this.onLowFps();
     }
@@ -440,6 +461,7 @@ export class Renderer {
     }
 
     // screen shake
+    if (this.calm) this.shake = 0;
     if (this.shake > 0.1) {
       this.root.position.set((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
       this.shake *= Math.pow(0.02, dt);
@@ -643,6 +665,7 @@ export class Renderer {
   }
 
   flash(x: number, y: number, color: number, size: number, life = 0.35): void {
+    if (this.calm) { size *= 0.55; life *= 1.6; }
     const s = this.take(glowTex());
     s.position.set(x, y);
     s.tint = color;
@@ -702,7 +725,16 @@ export class Renderer {
     if (onBeat && combo >= 5) this.shake = Math.min(10, 2 + combo * 0.2);
   }
 
-  popup(text: string, color: number, x?: number, y?: number, size = 15, life = 1.1): void {
+  /** Update a live popup in place (rapid taps add up instead of stacking). False once it has faded. */
+  refreshPopup(p: Popup | null, text: string): boolean {
+    if (!p || !this.popups.includes(p) || p.life > p.max * 0.55) return false;
+    p.t.text = text;
+    p.t.y = p.y0;
+    p.life = Math.min(p.life, 0.05);
+    return true;
+  }
+
+  popup(text: string, color: number, x?: number, y?: number, size = 15, life = 1.1): Popup {
     const t = this.textPool.pop() ?? new Text({ text: '', style: { fontFamily: '"Chakra Petch", system-ui, sans-serif', fontWeight: '800', fill: 0xffffff, stroke: { color: 0x05060f, width: 4 } } });
     t.text = text;
     t.style.fill = color;
@@ -712,7 +744,9 @@ export class Renderer {
     const ip = this.ipPos();
     t.position.set(x ?? ip.x + (Math.random() - 0.5) * 30, y ?? ip.y + 46); // inside the ring, clear of the HUD pills
     this.popupLayer.addChild(t);
-    this.popups.push({ t, life: 0, max: life, vy: -34 });
+    const p: Popup = { t, life: 0, max: life, vy: -34, y0: t.y };
+    this.popups.push(p);
+    return p;
   }
 
   quenchFx(slot: number): void {
@@ -779,6 +813,7 @@ export class Renderer {
 
   /** Nucleons swirl in from the edges and fuse into the new element. */
   playDiscovery(z: number, n: number, color: number): Promise<void> {
+    this.wake();
     return new Promise((resolve) => {
       const W = this.W, H = this.H;
       const cx = W / 2, cy = H * 0.42;

@@ -48,6 +48,17 @@ describe('achievements', () => {
   });
 });
 
+describe('settings migration', () => {
+  it('older saves gain reduce-motion on auto and keep their other choices', () => {
+    const raw = JSON.parse(JSON.stringify(newGame())) as { settings: Record<string, unknown> };
+    delete raw.settings.reduceMotion;
+    raw.settings.sound = false;
+    const s = migrate(raw as unknown as Record<string, unknown>);
+    expect(s.settings.reduceMotion).toBe('auto');
+    expect(s.settings.sound).toBe(false);
+  });
+});
+
 describe('buy advisor', () => {
   it('finds a best buy once the beam runs, and leaves the state untouched', () => {
     const s = newGame();

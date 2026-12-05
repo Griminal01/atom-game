@@ -9,7 +9,7 @@ import { CHANNELS, ERAS, type ChannelDef } from '../data/channels';
 import { ISOTOPES, ISO_LIST, type Iso } from '../data/isotopes';
 import { game } from '../game';
 import { nucleusDataUrl } from '../render/textures';
-import { IconBolt } from './icons';
+import { IconBolt, IconLock } from './icons';
 import { AutoChip } from './lab';
 import { tutReactions, tutStep } from '../core/tutorial';
 
@@ -175,7 +175,7 @@ function ChannelCard({ def, nudge, advise }: { def: ChannelDef; nudge?: boolean;
     }
     return (
       <div class="card locked" style={{ '--accent': accent }}>
-        <div class="ico">🔒</div>
+        <div class="ico lock"><IconLock /></div>
         <div class="mid">
           <div class="name">{def.name}</div>
           <div class="eq">{def.eq}</div>
@@ -231,7 +231,7 @@ function ChannelCard({ def, nudge, advise }: { def: ChannelDef; nudge?: boolean;
         {def.id === 'source' && lvl === 0 ? (
           <div class="stat"><span class="m">Fires bunches automatically: idle income</span></div>
         ) : def.id === 'source' ? (
-          <div class="stat"><span>Beam {fmtCurrent(beamCurrent(s, m))}</span><span class="m">feed ×{fmtNum(beamCurrent(s, m), true)}</span></div>
+          <div class="stat"><span>Beam {fmtCurrent(beamCurrent(s, m))}</span><span class="m">all reactions ×{fmtNum(beamCurrent(s, m), true)}</span></div>
         ) : s.channels.source === 0 && lvl > 0 ? (
           <div class="stat"><span>≈ +{fmtEnergy(perTap)} per tap</span><span class="m">no beam yet</span></div>
         ) : lvl === 0 ? (

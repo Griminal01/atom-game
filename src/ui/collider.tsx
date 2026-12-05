@@ -5,6 +5,24 @@ import { COMP_BY_ID, COMPONENTS, RINGS, isIP, ringOf } from '../data/components'
 import { game } from '../game';
 import { IconBolt } from './icons';
 import { AutoChip } from './lab';
+import { tutStep } from '../core/tutorial';
+
+/** During the guided start, which slots the current step is about. */
+function guideWants(sl: { t: string } | null): boolean {
+  const step = tutStep(game.s)?.id;
+  // an overheating ring: Cryo plants are the fix, so point at them
+  if (sl?.t === 'cryo' && colliderStats(game.s, computeMods(game.s)).ratio > 1.02) return true;
+  if (step === 'ring') return !!sl && (sl.t === 'dipole' || sl.t === 'rf');
+  if (step === 'detector') return !sl;
+  // the first research needs 100 Data: point at the detector while the wait is long,
+  // but never so far that its heat overloads the ring
+  if (step === 'lab') {
+    if (!sl || sl.t !== 'detector' || game.s.data >= 100) return false;
+    const c = colliderStats(game.s, computeMods(game.s));
+    return c.ratio < 0.85 && (100 - game.s.data) / Math.max(c.dataRate, 1e-9) > 60;
+  }
+  return false;
+}
 
 /** Three significant figures so values fit the compact stat boxes. */
 const fmtMeV = (v: number) => (v < 1000 ? `${v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0)} MeV` : fmtEnergy(v * 1e6));
@@ -87,7 +105,7 @@ export function ColliderPanel() {
           return (
             <button
               key={i}
-              class={`mini ${sel === i ? 'sel' : ''} ${q ? 'q' : ''} ${moving !== null && moving !== i ? 'target' : ''}`}
+              class={`mini ${sel === i ? 'sel' : ''} ${q ? 'q' : ''} ${moving !== null && moving !== i ? 'target' : ''} ${sel !== i && guideWants(sl) ? 'hint' : ''}`}
               style={{ '--c': def?.css }}
               onClick={() => game.slotTapped(i)}
             >
@@ -126,11 +144,11 @@ function SlotDetail({ slot }: { slot: number }) {
         <h3>Empty slot {slot - RINGS[Math.max(0, ringOf(slot))].start + 1}{isIP(slot) ? ' · Interaction point' : ''}</h3>
         <p>Place a component. Placing more of the same type gets pricier.</p>
         <div class="opts">
-          {COMPONENTS.map((d) => {
+          {(tutStep(s)?.id === 'detector' ? [...COMPONENTS.filter((d) => d.id === 'detector'), ...COMPONENTS.filter((d) => d.id !== 'detector')] : COMPONENTS).map((d) => {
             const cost = game.placeCost(d.id, slot);
             const ok = cost <= s.energy;
             return (
-              <button key={d.id} class={`opt ${ok ? 'ok' : ''}`} style={{ '--c': d.css }} onClick={() => game.place(slot, d.id)}>
+              <button key={d.id} class={`opt ${ok ? 'ok' : ''} ${ok && ((d.id === 'detector' && tutStep(s)?.id === 'detector') || (d.id === 'cryo' && c.ratio > 1.02)) ? 'hint' : ''}`} style={{ '--c': d.css }} onClick={() => game.place(slot, d.id)}>
                 <span class="sw" />
                 <span>
                   <div class="n">{d.name}</div>
@@ -170,7 +188,7 @@ function SlotDetail({ slot }: { slot: number }) {
         <button class="buy ok wide gold" style={{ marginBottom: '8px' }} onClick={() => game.vent(slot)}>QUENCHED: TAP TO VENT</button>
       )}
       <div class="row">
-        <button class={`buy wide grow ${ok ? 'ok' : ''}`} onClick={() => game.upgrade(slot)}>
+        <button class={`buy wide grow ${ok ? 'ok' : ''} ${ok && guideWants(sl) ? 'nudge' : ''}`} onClick={() => game.upgrade(slot)}>
           <span class="x">Upgrade</span>
           <span class="c num"><IconBolt color="currentColor" />{fmtEnergy(cost)}</span>
         </button>

@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { fmtEnergy, fmtNum, fmtTime } from '../core/format';
 import { canCollapse, colliderStats, computeMods, photoShare, researchAvailable, stardustGain } from '../core/rules';
 import { CHANNEL_BY_ID } from '../data/channels';
+import { COMP_BY_ID, RINGS, ringOf } from '../data/components';
 import { ELEMENT_BY_SYM } from '../data/elements';
 import { RESEARCH } from '../data/research';
 import { game, type Tab } from '../game';
 import { ColliderPanel } from './collider';
 import { CosmosPanel } from './cosmos';
-import { IconAtom, IconBolt, IconFlask, IconGear, IconQuark, IconRing, IconStar, IconTable } from './icons';
+import { IconAtom, IconBolt, IconFlask, IconGear, IconQuark, IconRing, IconStar, IconTable, IconTrophy } from './icons';
 import { LabPanel } from './lab';
 import { Modals } from './modals';
 import { ReactorPanel } from './reactor';
@@ -43,7 +44,7 @@ export function App() {
     <>
       <div class="hud" ref={hud}>
         <Hud />
-        {game.s.lab ? <LabBar /> : game.s.tut < TUT_DONE ? <Guide /> : <Goal />}
+        {game.s.lab ? <LabBar /> : ringAlert() ? <RingAlert /> : game.s.tut < TUT_DONE ? <Guide /> : <Goal />}
         {pillsOpen(game.s) && <Pills />}
       </div>
       <Toasts />
@@ -74,6 +75,64 @@ function Hud() {
         <span class="num">{s.quarks}</span>
       </div>
     </div>
+  );
+}
+
+/**
+ * A broken collider outranks every goal: a quenched magnet or an overheated ring can drop
+ * income to nothing, and a new player has no other way to tell why.
+ */
+function ringAlert(): { slot: number | null; heat: number } | null {
+  const s = game.s;
+  if (!pillsOpen(s)) return null;
+  const quenched = s.slots.findIndex((x) => !!x && x.q > s.time);
+  const c = colliderStats(s, computeMods(s));
+  if (quenched >= 0) return { slot: quenched, heat: c.ratio };
+  if (c.ratio > 1.02) return { slot: null, heat: c.ratio };
+  return null;
+}
+
+/** First empty slot on a ring that has been built, or -1 when every built ring is full. */
+function freeSlot(): number {
+  const s = game.s;
+  for (let r = 0; r < Math.min(s.rings, RINGS.length); r++) {
+    for (let i = RINGS[r].start; i < RINGS[r].start + RINGS[r].n; i++) if (!s.slots[i]) return i;
+  }
+  return -1;
+}
+
+function RingAlert() {
+  const a = ringAlert();
+  if (!a) return null;
+  const s = game.s;
+  const free = freeSlot();
+  const go = () => {
+    game.openTab('collider');
+    // a quench: open that slot to vent it. Overheating: open a free slot, where Cryo is suggested
+    const target = a.slot ?? free;
+    if (target >= 0) {
+      game.ringView.value = Math.max(0, ringOf(target));
+      game.slot.value = target;
+    }
+    game.bump();
+  };
+  const name = a.slot !== null ? COMP_BY_ID[s.slots[a.slot]!.t].name : '';
+  const n = a.slot !== null ? a.slot - RINGS[Math.max(0, ringOf(a.slot))].start + 1 : 0;
+  return (
+    <button class="goal alert" onClick={go}>
+      <div class="tile">!</div>
+      <div class="body" style={{ textAlign: 'left' }}>
+        <div class="t">
+          <span>{a.slot !== null ? `${name} quenched` : 'Ring overheating'}</span>
+          <span class="num">Heat {Math.round(a.heat * 100)}%</span>
+        </div>
+        <div class="h">
+          {a.slot !== null
+            ? <>Slot {n} is offline and the beam suffers. <b>Tap to vent it ›</b></>
+            : free >= 0 ? <>Parts lose output above 100%. <b>Add a Cryo plant ›</b></> : <>Parts lose output above 100%. <b>Upgrade or add Cryo, or move hot parts apart ›</b></>}
+        </div>
+      </div>
+    </button>
   );
 }
 
@@ -168,8 +227,9 @@ function Toasts() {
   return (
     <div class="toasts">
       {game.toasts.value.map((t) => (
-        <div class="toast" key={t.id} style={{ '--tc': t.color }}>
-          <div class="grow" onClick={() => { game.toasts.value = game.toasts.value.filter((x) => x.id !== t.id); }}>
+        <div class={`toast ${t.tap ? 'tappable' : ''}`} key={t.id} style={{ '--tc': t.color }}>
+          {t.icon === 'trophy' && <span class="ti"><IconTrophy /></span>}
+          <div class="grow" onClick={() => { t.tap?.(); game.toasts.value = game.toasts.value.filter((x) => x.id !== t.id); }}>
             <div class="t">{t.text}</div>
             {t.sub && <div class="s">{t.sub}</div>}
           </div>

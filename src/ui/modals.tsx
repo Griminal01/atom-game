@@ -151,6 +151,7 @@ function Settings() {
       <div class="setting"><span>Sound effects</span><Toggle on={st.sound} onClick={() => game.setSetting('sound', !st.sound)} /></div>
       <div class="setting"><span>Ambient hum</span><Toggle on={st.music} onClick={() => game.setSetting('music', !st.music)} /></div>
       <div class="setting"><span>Haptics</span><Toggle on={st.haptics} onClick={() => game.setSetting('haptics', !st.haptics)} /></div>
+      <div class="setting"><span>Reduce motion <small style={{ color: 'var(--muted)', marginLeft: '4px' }}>{st.reduceMotion === 'auto' ? 'follows phone' : ''}</small></span><Toggle on={game.calmMotion()} onClick={() => game.setSetting('reduceMotion', game.calmMotion() ? 'off' : 'on')} /></div>
       <div class="setting">
         <span>Graphics</span>
         <div class="seg">
@@ -207,6 +208,23 @@ const INTRO: { art: string; title: string; text: string }[] = [
   { art: '✦', title: 'Play or idle', text: 'Tap the core in time with the beat to build Resonance. Catch the Hoyle resonance when it rings. Or just let it run: your collider keeps going while you\'re away.' },
 ];
 
+/** The whole game in one line: you hold hydrogen, the rest is waiting. */
+const JOURNEY = ['H', 'He', 'C', 'O', 'Fe', 'Au', 'U', 'Og'];
+function Journey() {
+  return (
+    <div class="journey" aria-hidden="true">
+      {JOURNEY.map((sym, i) => {
+        const e = ELEMENT_BY_SYM[sym];
+        return (
+          <span key={sym} class={`jt ${i === 0 ? 'have' : ''}`} style={{ '--c': CATEGORY_COLOR[e.cat], '--i': i }}>
+            <small>{e.z}</small>{i === 0 ? sym : '?'}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 function Intro({ page }: { page: number }) {
   const p = INTRO[page];
   // first launch: one welcome card, then the guided start teaches by doing
@@ -214,8 +232,9 @@ function Intro({ page }: { page: number }) {
   const last = first || page === INTRO.length - 1;
   return (
     <>
-      <div class="intro-art">{p.art}</div>
+      {page === 0 ? <Journey /> : <div class="intro-art">{p.art}</div>}
       <h2>{p.title}</h2>
+      {page === 0 && <div class="intro-tag">Forge all 118 elements</div>}
       <div class="lead" style={{ fontSize: '14px' }}>{p.text}</div>
       {!first && <div class="dots">{INTRO.map((_, i) => <i key={i} class={i === page ? 'on' : ''} />)}</div>}
       <button class="buy ok wide" onClick={() => {

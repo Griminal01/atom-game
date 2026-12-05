@@ -62,7 +62,7 @@ export const TUT_STEPS: TutStep[] = [
   },
   {
     id: 'lab', title: 'Research something', tab: 'lab',
-    text: 'Spend Data in the Lab on upgrades. Start with the Cloud Chamber.',
+    text: 'Spend Data in the Lab, starting with the Cloud Chamber. Upgrade your Detector to collect Data faster.',
     done: (s) => s.research.length > 0,
     progress: (s) => s.data / 100,
   },

@@ -1,10 +1,11 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { fmtEnergy, fmtNum, fmtTime } from '../core/format';
 import { coreMass, nextDiscovery } from '../core/rules';
 import { ACH_BONUS, ACH_BY_ID, ACH_CATS, ACHIEVEMENTS } from '../data/achievements';
 import { CATEGORY_COLOR, ELEMENTS, type Category } from '../data/elements';
 import { EXPERIMENTS } from '../core/experiments';
 import { game } from '../game';
+import { IconLock, IconTrophy } from './icons';
 
 const LEGEND: [Category, string][] = [
   ['nonmetal', 'Non-metal'], ['noble', 'Noble gas'], ['alkali', 'Alkali'], ['alkaline', 'Alkaline earth'],
@@ -36,6 +37,14 @@ function Elements() {
   const s = game.s;
   const next = nextDiscovery(s)?.sym;
   const found = new Set(s.discovered);
+  const [zoom, setZoom] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  // zooming in lands on the element you're working towards, not the left edge
+  useEffect(() => {
+    if (!zoom || !scroller.current) return;
+    const el = scroller.current.querySelector<HTMLElement>('.el.next') ?? scroller.current.querySelector<HTMLElement>('.el.found:last-of-type');
+    if (el) scroller.current.scrollLeft = el.offsetLeft - scroller.current.clientWidth / 2 + el.offsetWidth / 2;
+  }, [zoom]);
   return (
     <>
       <div class="sec-h">
@@ -43,7 +52,9 @@ function Elements() {
           <h2>Periodic Table</h2>
           <div class="sub">Tap any element for its codex entry.</div>
         </div>
+        <button class={`btn zoom-btn ${zoom ? 'on' : ''}`} onClick={() => setZoom(!zoom)} aria-pressed={zoom}>{zoom ? 'Fit' : 'Zoom'}</button>
       </div>
+      <div class={`pt-scroll ${zoom ? 'zoomed' : ''}`} ref={scroller}>
       <div class="ptable">
         {ELEMENTS.map((e) => (
           <button
@@ -52,10 +63,12 @@ function Elements() {
             style={{ gridColumn: e.col, gridRow: e.row > 7 ? e.row + 1 : e.row, '--c': CATEGORY_COLOR[e.cat] }}
             onClick={() => game.showModal({ k: 'codex', sym: e.sym })}
           >
+            {zoom && <small class="z">{e.z}</small>}
             {e.sym}
           </button>
         ))}
         <div class="spacer" style={{ gridRow: 8 }} />
+      </div>
       </div>
       <div class="table-foot">
         <span class="num">{s.discovered.length} / 118 discovered</span>
@@ -101,7 +114,7 @@ function Awards() {
             <div class="ach-grid">
               {list.map((x) => (
                 <button key={x.id} class={`ach ${got.has(x.id) ? 'got' : ''} ${sel === x.id ? 'sel' : ''}`} onClick={() => setSel(sel === x.id ? null : x.id)}>
-                  <span class="i">{got.has(x.id) ? '🏆' : '·'}</span>
+                  <span class="i">{got.has(x.id) ? <IconTrophy /> : <IconLock />}</span>
                   <span class="n">{x.name}</span>
                   <span class="d">{x.desc}</span>
                 </button>

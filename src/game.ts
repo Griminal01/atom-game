@@ -24,8 +24,8 @@ import { ELEMENT_BY_SYM } from './data/elements';
 import { ISOTOPES, type Iso } from './data/isotopes';
 import { haptic, setHaptics } from './platform/haptics';
 import { loadGame, saveGame, wipeGame } from './platform/storage';
-import { Renderer } from './render/scene';
-import { tabOpen, TUT_STEPS, type TutTab } from './core/tutorial';
+import { Renderer, type Popup } from './render/scene';
+import { tabOpen, TUT_DONE, TUT_STEPS, type TutTab } from './core/tutorial';
 import * as X from './core/experiments';
 import type { LabResult } from './core/experiments';
 
@@ -42,7 +42,7 @@ export type Modal =
   | { k: 'labStart'; kind: 'exp' | 'daily'; id: string }
   | { k: 'labDone'; result: LabResult };
 
-export interface Toast { id: number; text: string; sub?: string; color?: string; action?: { label: string; fn: () => void } }
+export interface Toast { id: number; text: string; sub?: string; color?: string; action?: { label: string; fn: () => void }; icon?: 'trophy'; tap?: () => void }
 
 const SIM_DT = 0.1;
 
@@ -73,6 +73,11 @@ class Game {
   ringView = signal(0);
   modal = signal<Modal | null>(null);
   toasts = signal<Toast[]>([]);
+  private tapPop: Popup | null = null;
+  private beatPop: Popup | null = null;
+  private tapSum = 0;
+  /** achievements earned during the guided start, announced when it ends */
+  private heldAch = 0;
   hoyle = signal<null | { start: number }>(null);
   lastHoyleGrade = signal<string>('');
   /** tabs opened by the guided start that haven't been visited yet */
@@ -109,6 +114,8 @@ class Game {
     this.lastTut = this.s.tut;
     for (const t of TAB_ORDER) if (tabOpen(this.s, t)) this.openTabs.add(t);
     await this.renderer.init(host, this.s.settings.quality);
+    this.applyMotion();
+    matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', () => this.applyMotion());
     const r = this.renderer;
     r.onCoreTap = () => this.tapCore();
     r.onSlotTap = (i) => this.slotTapped(i);
@@ -199,8 +206,8 @@ class Game {
     // a long-running save can earn a pile of achievements at once: announce them together
     const ach = res.events.filter((e) => e.k === 'achievement');
     if (ach.length > 2) {
-      synth.milestone();
-      this.toast(`🏆 ${ach.length} achievements earned`, `Energy +${Math.round(ach.length * ACH_BONUS * 100)}% forever`, '#ffd43b', { label: 'View', fn: () => { this.awardsTab.value = 'awards'; this.openTab('table'); } });
+      if (this.s.tut < TUT_DONE) this.heldAch += ach.length;
+      else { synth.milestone(); this.achToast(ach.length); }
     }
     for (const e of res.events) if (ach.length <= 2 || e.k !== 'achievement') this.onEvent(e);
   }
@@ -263,9 +270,11 @@ class Game {
       case 'achievement': {
         const a = ACH_BY_ID[e.id];
         if (!a) break;
+        // the guided start has enough to say; awards wait until it is over
+        if (this.s.tut < TUT_DONE) { this.heldAch++; break; }
         synth.milestone();
         haptic.milestone();
-        this.toast(`🏆 ${a.name}`, `${a.desc} · energy +${Math.round(ACH_BONUS * 100)}% forever`, '#ffd43b', { label: 'View', fn: () => { this.awardsTab.value = 'awards'; this.openTab('table'); } });
+        this.toast(a.name, `${a.desc} · energy +${Math.round(ACH_BONUS * 100)}%`, '#ffd43b', undefined, { icon: 'trophy', tap: () => this.openAwards() });
         break;
       }
       case 'ring':
@@ -294,6 +303,7 @@ class Game {
       } else if (done.length) {
         synth.buy();
       }
+      if (s.tut >= TUT_DONE && this.heldAch) { this.achToast(this.heldAch); this.heldAch = 0; }
     }
     for (const t of TAB_ORDER) {
       if (this.openTabs.has(t) || !tabOpen(s, t)) continue;
@@ -352,8 +362,21 @@ class Game {
     if (onBeat) haptic.beat(); else haptic.tap();
     const label = onBeat ? (this.s.combo >= 10 ? `RESONANCE ×${this.s.combo}` : `ON BEAT ×${this.s.combo}`) : 'off beat';
     // the beat only matters once the beam runs on its own; keep the first taps simple
-    if (this.s.channels.source > 0) this.renderer.popup(label, onBeat ? 0x7cf2c8 : 0x8899cc, this.renderer.cx, this.renderer.cy - this.renderer.R * 0.42, onBeat ? 17 : 13, 0.8);
-    if (res.energy > 0) this.renderer.popup('+' + fmtEnergy(res.energy), 0xffe066, this.renderer.cx + (Math.random() - 0.5) * 40, this.renderer.cy + this.renderer.R * 0.1, 14, 0.9);
+    const r = this.renderer;
+    if (this.s.channels.source > 0) {
+      const col = onBeat ? 0x7cf2c8 : 0x8899cc;
+      if (!(this.beatPop && this.beatPop.t.style.fill === col && r.refreshPopup(this.beatPop, label))) {
+        this.beatPop = r.popup(label, col, r.cx, r.cy - r.R * 0.42, onBeat ? 17 : 13, 0.8);
+      }
+    }
+    if (res.energy > 0) {
+      // a burst of taps reads as one climbing number, not a pile of overlapping ones
+      if (r.refreshPopup(this.tapPop, '+' + fmtEnergy(this.tapSum + res.energy))) this.tapSum += res.energy;
+      else {
+        this.tapSum = res.energy;
+        this.tapPop = r.popup('+' + fmtEnergy(res.energy), 0xffe066, r.cx, r.cy + r.R * 0.1, 14, 0.9);
+      }
+    }
     this.bump();
   }
 
@@ -623,12 +646,18 @@ class Game {
     }, 1200);
   }
 
-  toast(text: string, sub?: string, color?: string, action?: Toast['action']): void {
+  private openAwards(): void { this.awardsTab.value = 'awards'; this.openTab('table'); }
+
+  private achToast(n: number): void {
+    this.toast(`${n} achievements earned`, `Energy +${Math.round(n * ACH_BONUS * 100)}% forever · tap to see`, '#ffd43b', undefined, { icon: 'trophy', tap: () => this.openAwards() });
+  }
+
+  toast(text: string, sub?: string, color?: string, action?: Toast['action'], opt: Pick<Toast, 'icon' | 'tap'> = {}): void {
     const id = ++this.toastId;
     // two at a time: a third would bury the ring. Keep any that still need a tap (vent, tune).
     const cur = this.toasts.value;
     const keep = cur.length < 2 ? cur : [...cur.filter((t) => t.action), ...cur.filter((t) => !t.action)].slice(0, 1);
-    this.toasts.value = [...keep, { id, text, sub, color, action }];
+    this.toasts.value = [...keep, { id, text, sub, color, action, ...opt }];
     setTimeout(() => { this.toasts.value = this.toasts.value.filter((t) => t.id !== id); }, action ? 9000 : 4200);
   }
 
@@ -668,12 +697,25 @@ class Game {
     }, 80);
   }
 
+  /** Whether calm effects are on, from the setting or, on 'auto', the phone's accessibility setting. */
+  calmMotion(): boolean {
+    const r = this.s.settings.reduceMotion;
+    return r === 'on' || (r !== 'off' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  }
+
+  private applyMotion(): void {
+    const calm = this.calmMotion();
+    this.renderer.calm = calm;
+    document.documentElement.classList.toggle('calm', calm);
+  }
+
   setSetting<K extends keyof GameState['settings']>(k: K, v: GameState['settings'][K]): void {
     this.s.settings[k] = v;
     if (k === 'sound') synth.setSound(v as boolean);
     if (k === 'music') synth.setMusic(v as boolean);
     if (k === 'haptics') setHaptics(v as boolean);
     if (k === 'quality') this.pushView();
+    if (k === 'reduceMotion') this.applyMotion();
     saveGame(this.s);
     this.bump();
   }
