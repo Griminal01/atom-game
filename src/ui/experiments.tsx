@@ -14,6 +14,7 @@ function goalText(e: ExperimentDef): string {
 
 /** Banner in place of the discovery goal while an experiment runs. */
 export function LabBar() {
+  game.version.value; // subscribe: hook-state components skip parent re-renders under @preact/signals
   const s = game.s;
   const L = s.lab!;
   const [confirm, setConfirm] = useState(false);

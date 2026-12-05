@@ -13,6 +13,7 @@ const GOOD_MS = 170;
  * Tap when they overlap. Perfect / good / miss feed resolveHoyle().
  */
 export function HoyleGame() {
+  game.version.value; // subscribe: hook-state components skip parent re-renders under @preact/signals
   const start = game.hoyle.value?.start ?? performance.now();
   const w = computeMods(game.s).hoyleWindow;
   const perfect = PERFECT_MS * w;

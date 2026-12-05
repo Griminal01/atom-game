@@ -164,6 +164,14 @@ function Settings() {
         </div>
       </div>
       <div class="setting">
+        <span>Reaction cards</span>
+        <div class="seg">
+          {([['compact', 'COMPACT'], ['detailed', 'DETAILED']] as const).map(([n, l]) => (
+            <button key={n} class={st.cards === n ? 'on' : ''} onClick={() => game.setSetting('cards', n)}>{l}</button>
+          ))}
+        </div>
+      </div>
+      <div class="setting">
         <span>Numbers <small class="num" style={{ color: 'var(--muted)', marginLeft: '4px' }}>{fmtEnergy(4.2e39)}</small></span>
         <div class="seg">
           {([['std', 'NAMED'], ['sci', 'SCI'], ['eng', 'ENG']] as const).map(([n, l]) => (
@@ -251,6 +259,7 @@ function Intro({ page }: { page: number }) {
 }
 
 function CollapseConfirm() {
+  game.version.value; // subscribe: hook-state components skip parent re-renders under @preact/signals
   const s = game.s;
   const gain = stardustGain(s);
   const n = s.collapses + 1;

@@ -35,6 +35,7 @@ export function TablePanel() {
 }
 
 function Elements() {
+  game.version.value; // subscribe: hook-state components skip parent re-renders under @preact/signals
   const s = game.s;
   const next = nextDiscovery(s)?.sym;
   const found = new Set(s.discovered);

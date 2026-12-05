@@ -68,6 +68,8 @@ class Game {
   moveFrom = signal<number | null>(null);
   /** bottom sheet pulled up to show more of the panel */
   sheetBig = signal(false);
+  /** the reaction card expanded to full detail while cards are compact */
+  cardOpen = signal<string | null>(null);
   /** which page the Table tab shows */
   awardsTab = signal<'table' | 'awards' | 'stats'>('table');
   /** which ring the Collider panel shows (0 Booster, 1 Synchrotron) */
@@ -714,6 +716,16 @@ class Game {
   }
 
   /** Whether calm effects are on, from the setting or, on 'auto', the phone's accessibility setting. */
+  /** Compact reaction cards: after the guided start, unless the player asked for detail. */
+  compactCards(): boolean {
+    return this.s.settings.cards === 'compact' && this.s.tut >= TUT_DONE;
+  }
+
+  toggleCard(id: string): void {
+    this.cardOpen.value = this.cardOpen.value === id ? null : id;
+    this.bump();
+  }
+
   calmMotion(): boolean {
     const r = this.s.settings.reduceMotion;
     return r === 'on' || (r !== 'off' && matchMedia('(prefers-reduced-motion: reduce)').matches);

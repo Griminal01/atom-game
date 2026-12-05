@@ -145,7 +145,19 @@ function waitLabel(sec: number): string {
   return `${Math.ceil(sec / 86400)}d`;
 }
 
+function BuyButton({ def, ok, wait, lvl, count, cost, fill, nudge }: {
+  def: ChannelDef; ok: boolean; wait: number; lvl: number; count: number; cost: number; fill: number; nudge?: boolean;
+}) {
+  return (
+    <button class={`buy ${ok ? 'ok' : 'saving'} ${nudge ? 'nudge' : ''}`} style={{ '--fill': fill }} onClick={() => game.buyChannel(def.id)}>
+      <span class="x">{ok || !isFinite(wait) ? (lvl === 0 ? 'Build' : `+${count} lv`) : `in ${waitLabel(wait)}`}</span>
+      <span class="c num"><IconBolt color="currentColor" />{fmtEnergy(cost)}</span>
+    </button>
+  );
+}
+
 function ChannelCard({ def, nudge, advise }: { def: ChannelDef; nudge?: boolean; advise?: boolean }) {
+  game.version.value; // subscribe: hook-state components skip parent re-renders under @preact/signals
   const s = game.s;
   const m = computeMods(s);
   const c = colliderStats(s, m);
@@ -213,8 +225,43 @@ function ChannelCard({ def, nudge, advise }: { def: ChannelDef; nudge?: boolean;
   const isGoal = adv?.goal === def.id && a && a.goal > 0;
   const goalPct = isGoal && adv?.baseGoal ? (a!.goal / adv.baseGoal) * 100 : 0;
 
+  const compact = game.compactCards() && game.cardOpen.value !== def.id;
+  const expanded = game.compactCards() && !compact;
+  // tap anywhere but the buy button to see (or fold away) the full card
+  const onCard = game.compactCards() ? (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('.buy')) game.toggleCard(def.id); } : undefined;
+  const mainStat = def.id === 'source'
+    ? (lvl === 0 ? 'Idle income: fires bunches for you' : `Beam ${fmtCurrent(beamCurrent(s, m))}`)
+    : s.channels.source === 0 && lvl > 0 ? `≈ +${fmtEnergy(perTap)} per tap`
+    : lvl === 0 ? `Q ${def.q >= 0 ? '+' : '−'}${fmtMeV(Math.abs(def.q))} · beam ≥ ${barrier.toFixed(2)} MeV`
+    : `${ePerS >= 0 ? '+' : '−'}${fmtEnergy(Math.abs(ePerS))}/s`;
+
+  if (compact) {
+    return (
+      <div id={`ch-${def.id}`} class={`card compact ${isGoal ? 'is-goal' : isBest ? 'is-best' : ''}`} style={{ '--accent': accent }}
+        onClick={onCard} role="button" aria-expanded={false} aria-label={`${def.name}: show details`}>
+        <div class="ico">
+          <img src={nucleusDataUrl(oi.z, oi.n, 9)} alt="" />
+          <span key={lvl} class={`lv num ${popping ? 'pop' : ''}`} style={{ borderColor: accent }}>Lv {lvl}</span>
+        </div>
+        <div class="mid">
+          <div class="name">
+            <span class="nm">{def.name}</span>
+            {isGoal && <span class="mk goal" title={`Next element: ${adv!.target}`}>★</span>}
+            {isBest && <span class="mk best" title="Best value">⚡</span>}
+          </div>
+          <div class={`stat ${lvl === 0 ? 'dim' : ''}`}><span>{mainStat}</span></div>
+          {blocked ? <div class="warn bad">Beam too low: needs {barrier.toFixed(2)} MeV</div>
+            : starved ? <div class="warn">{def.side ? 'Side branch' : 'Input-starved'} · {Math.round((util ?? 0) * 100)}%</div>
+            : <div class="mile"><i style={{ width: `${mileP * 100}%` }} /></div>}
+        </div>
+        <BuyButton def={def} ok={ok} wait={wait} lvl={lvl} count={count} cost={cost} fill={fill} nudge={nudge} />
+      </div>
+    );
+  }
+
   return (
-    <div id={`ch-${def.id}`} class={`card ${isGoal ? 'is-goal' : isBest ? 'is-best' : ''}`} style={{ '--accent': accent }}>
+    <div id={`ch-${def.id}`} class={`card ${expanded ? 'expanded' : ''} ${isGoal ? 'is-goal' : isBest ? 'is-best' : ''}`} style={{ '--accent': accent }}
+      onClick={onCard} role={expanded ? 'button' : undefined} aria-expanded={expanded || undefined}>
       {(isBest || isGoal) && (
         <div class="tags">
           {isGoal && <span class="tag t-goal">★ Next element: {adv!.target}</span>}
@@ -257,10 +304,7 @@ function ChannelCard({ def, nudge, advise }: { def: ChannelDef; nudge?: boolean;
           <span class="num">×2 @ Lv {ms}</span>
         </div>
       </div>
-      <button class={`buy ${ok ? 'ok' : 'saving'} ${nudge ? 'nudge' : ''}`} style={{ '--fill': fill }} onClick={() => game.buyChannel(def.id)}>
-        <span class="x">{ok || !isFinite(wait) ? (lvl === 0 ? 'Build' : `+${count} lv`) : `in ${waitLabel(wait)}`}</span>
-        <span class="c num"><IconBolt color="currentColor" />{fmtEnergy(cost)}</span>
-      </button>
+      <BuyButton def={def} ok={ok} wait={wait} lvl={lvl} count={count} cost={cost} fill={fill} nudge={nudge} />
     </div>
   );
 }

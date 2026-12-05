@@ -34,6 +34,8 @@ export interface Settings {
   notation: 'std' | 'sci' | 'eng';
   /** calmer effects: no shake, softer flashes, no pulsing. 'auto' follows the phone's setting */
   reduceMotion: 'auto' | 'on' | 'off';
+  /** reaction cards: one line each (tap to expand), or every detail always */
+  cards: 'compact' | 'detailed';
 }
 
 export interface GameState {
@@ -149,7 +151,7 @@ export function newGame(now = Date.now()): GameState {
     exoticAt: 150,
     rng: (now % 2147483646) + 1,
     lastSeen: now,
-    settings: { sound: true, music: true, haptics: true, quality: 'high', buyMode: 1, autoBuy: true, autoUpgrade: true, autoResearch: true, fold: [], notation: 'std', reduceMotion: 'auto' },
+    settings: { sound: true, music: true, haptics: true, quality: 'high', buyMode: 1, autoBuy: true, autoUpgrade: true, autoResearch: true, fold: [], notation: 'std', reduceMotion: 'auto', cards: 'compact' },
     stats: { taps: 0, hoylePerfect: 0, exotics: 0, quenches: 0, reactions: 0 },
     seenIntro: false,
     tut: 0,
