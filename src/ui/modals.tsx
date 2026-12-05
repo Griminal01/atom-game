@@ -245,7 +245,7 @@ function CollapseConfirm() {
       </div>
       <div class="row" style={{ gap: '8px' }}>
         <button class="btn grow" style={{ height: '48px' }} onClick={() => game.closeModal()}>Not yet</button>
-        <button class="buy ok gold grow" onClick={() => { game.closeModal(); game.collapse(); }}><span class="x">Collapse</span></button>
+        <button class="buy ok gold wide grow" style={{ width: 'auto' }} onClick={() => { game.closeModal(); game.collapse(); }}><span class="x">Collapse</span></button>
       </div>
     </>
   );

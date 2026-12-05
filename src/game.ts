@@ -625,7 +625,10 @@ class Game {
 
   toast(text: string, sub?: string, color?: string, action?: Toast['action']): void {
     const id = ++this.toastId;
-    this.toasts.value = [...this.toasts.value.slice(-2), { id, text, sub, color, action }];
+    // two at a time: a third would bury the ring. Keep any that still need a tap (vent, tune).
+    const cur = this.toasts.value;
+    const keep = cur.length < 2 ? cur : [...cur.filter((t) => t.action), ...cur.filter((t) => !t.action)].slice(0, 1);
+    this.toasts.value = [...keep, { id, text, sub, color, action }];
     setTimeout(() => { this.toasts.value = this.toasts.value.filter((t) => t.id !== id); }, action ? 9000 : 4200);
   }
 

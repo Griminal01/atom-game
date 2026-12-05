@@ -135,7 +135,7 @@ export class Renderer {
       resizeTo: window,
       background: '#05060f',
       antialias: true,
-      resolution: Math.min(window.devicePixelRatio || 1, quality === 'low' ? 1 : 2),
+      resolution: Math.min(window.devicePixelRatio || 1, quality === 'low' ? 1 : quality === 'med' ? 2 : 3),
       autoDensity: true,
       powerPreference: 'high-performance',
     });
@@ -749,9 +749,13 @@ export class Renderer {
     head.anchor.set(0.5);
     head.tint = 0xffffff;
     head.blendMode = 'add';
-    const label = new Text({ text: st.label, style: { fontFamily: '"Chakra Petch", system-ui, sans-serif', fontSize: 20, fontWeight: '800', fill: 0x05060f } });
+    head.scale.set(0.55);
+    // a badge, not a loose letter: coloured disc, bright rim, white glyph
+    const badge = new Graphics().circle(0, 0, 16).fill({ color: st.color, alpha: 0.95 }).stroke({ color: 0xffffff, width: 2, alpha: 0.9 });
+    const label = new Text({ text: st.label, style: { fontFamily: '"Chakra Petch", system-ui, sans-serif', fontSize: 17, fontWeight: '800', fill: 0xffffff, dropShadow: { color: 0x05060f, blur: 3, distance: 0, alpha: 0.8 } } });
     label.anchor.set(0.5);
-    root.addChild(glow, head, label);
+    label.resolution = Math.max(2, window.devicePixelRatio || 1);
+    root.addChild(glow, head, badge, label);
     root.eventMode = 'static';
     root.cursor = 'pointer';
     root.hitArea = new Circle(0, 0, 44);

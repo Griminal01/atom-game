@@ -127,7 +127,7 @@ export function LabStart({ kind, id }: { kind: 'exp' | 'daily'; id: string }) {
       </div>
       <div class="row" style={{ gap: '8px' }}>
         <button class="btn grow" style={{ height: '48px' }} onClick={() => game.closeModal()}>Not now</button>
-        <button class="buy ok grow" onClick={() => game.startLab(kind, id)}><span class="x">Begin</span></button>
+        <button class="buy ok wide grow" style={{ width: 'auto' }} onClick={() => game.startLab(kind, id)}><span class="x">Begin</span></button>
       </div>
     </>
   );

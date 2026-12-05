@@ -129,7 +129,8 @@ function IsoChip({ iso, n }: { iso: Iso; n: number }) {
 
 /** Beam current in amps with SI prefix; the game's base unit is 1 mA. */
 function fmtCurrent(mA: number): string {
-  const units: [number, string][] = [[1e9, 'MA'], [1e6, 'kA'], [1e3, 'A'], [1, 'mA']];
+  const units: [number, string][] = [[1e21, 'EA'], [1e18, 'PA'], [1e15, 'TA'], [1e12, 'GA'], [1e9, 'MA'], [1e6, 'kA'], [1e3, 'A'], [1, 'mA']];
+  if (mA >= 1e24) return `${fmtNum(mA / 1e3)} A`;
   for (const [d, u] of units) if (mA >= d) return `${(mA / d).toFixed(mA / d < 10 ? 2 : mA / d < 100 ? 1 : 0)} ${u}`;
   return `${mA.toFixed(2)} mA`;
 }

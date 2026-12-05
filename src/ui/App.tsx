@@ -169,7 +169,7 @@ function Toasts() {
     <div class="toasts">
       {game.toasts.value.map((t) => (
         <div class="toast" key={t.id} style={{ '--tc': t.color }}>
-          <div class="grow">
+          <div class="grow" onClick={() => { game.toasts.value = game.toasts.value.filter((x) => x.id !== t.id); }}>
             <div class="t">{t.text}</div>
             {t.sub && <div class="s">{t.sub}</div>}
           </div>
