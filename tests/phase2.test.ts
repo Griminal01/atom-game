@@ -89,7 +89,10 @@ describe('scientists and the southern sky', () => {
     s.quarks = 500;
     expect(recruitScientist(s, 'burbidge')).toBe(false);
     s.discovered.push('Mg');
+    expect(recruitScientist(s, 'burbidge')).toBe(false); // the Collaboration is on the Star Ladder
+    s.collapses = 2;
     expect(recruitScientist(s, 'burbidge')).toBe(true);
+    expect(recruitScientist({ ...newGame(0), quarks: 50 }, 'bethe')).toBe(true); // founders need nothing
   });
 
   it('southern stars hang off Eta Carinae and change the Iron Wall', () => {

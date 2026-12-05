@@ -33,7 +33,7 @@ export interface Mods {
   adjacency: number; // scales the bonus part of neighbour bonuses (1.25 → 1 + 0.25·adjacency)
   ipBonus: number; // detector-at-IP multiplier
   autoBuy: boolean; // PLC Sequencer: buys reaction levels
-  autoUpgrade: boolean; // PID Autotune: upgrades components, holding heat under 95%
+  autoUpgrade: boolean; // Interlock Logic: upgrades components, holding heat under 95%
   autoResearch: boolean; // Grant Committee: buys affordable research
   autoHoyle: boolean; // Resonance Lock-in: missed Hoyle windows resolve as Good
   noResearch: boolean; // Grant Freeze experiment

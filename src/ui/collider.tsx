@@ -6,6 +6,7 @@ import { game } from '../game';
 import { IconBolt } from './icons';
 import { AutoChip } from './lab';
 import { tutStep } from '../core/tutorial';
+import { SteeringCard } from './steering';
 
 /** During the guided start, which slots the current step is about. */
 function guideWants(sl: { t: string } | null): boolean {
@@ -53,7 +54,7 @@ export function ColliderPanel() {
           <h2>{two ? 'Accelerator Complex' : 'Collider Ring'}</h2>
           <div class="sub">{two ? 'Booster → Synchrotron. Tap a slot here or on a ring.' : 'Tap a slot here or on the ring. Neighbours matter.'}</div>
         </div>
-        {m.autoUpgrade && <AutoChip k="autoUpgrade" label="PID" />}
+        {m.autoUpgrade && <AutoChip k="autoUpgrade" label="Auto" />}
       </div>
       <div class="stats">
         <div class={`stat-box ${need ? 'warn' : ''}`}>
@@ -128,6 +129,7 @@ export function ColliderPanel() {
       )}
       {sel !== null && <SlotDetail slot={sel} />}
       {sel === null && <div class="detail"><p style={{ margin: 0 }}>Select a slot. The top slot is the <b>interaction point (IP)</b>, where the beams cross. A detector there records double Data.</p></div>}
+      <SteeringCard />
     </>
   );
 }

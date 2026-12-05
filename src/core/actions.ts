@@ -1,4 +1,6 @@
+import { featureOpen } from '../data/ladder';
 import type { ChannelId } from '../data/channels';
+import { STARS, defaultStar, starsUnlocked } from '../data/stars';
 import { COMP_BY_ID, ringOf, type CompType } from '../data/components';
 import { PERK_BY_ID } from '../data/perks';
 import { PAPER_TITLES } from '../data/refinements';
@@ -100,7 +102,7 @@ export function buyRefinement(s: GameState, id: string, count = 1): number {
 /** Publish a paper: Data → +1 Quark and a permanent energy bonus. Returns the title, or null. */
 export function publishPaper(s: GameState): string | null {
   const cost = paperCost(s.papers);
-  if (s.data < cost || s.lab) return null;
+  if (s.data < cost || s.lab || !featureOpen(s, 'refine')) return null;
   s.data -= cost;
   const title = PAPER_TITLES[s.papers % PAPER_TITLES.length];
   s.papers += 1;
@@ -108,10 +110,13 @@ export function publishPaper(s: GameState): string | null {
   return title;
 }
 
-/** A scientist joins once their element has been discovered (ever). */
+/**
+ * A scientist joins once their element has been discovered (ever). Bethe and Hoyle (no unlock
+ * element) found the lab; everyone else arrives with the Collaboration on the Star Ladder.
+ */
 export function scientistAvailable(s: GameState, id: string): boolean {
   const u = SCIENTIST_BY_ID[id]?.unlock;
-  return !u || s.discovered.includes(u);
+  return !u || (featureOpen(s, 'scientists') && s.discovered.includes(u));
 }
 
 export function recruitScientist(s: GameState, id: string): boolean {
@@ -145,13 +150,18 @@ export function buyPerk(s: GameState, id: string): boolean {
   return true;
 }
 
-/** Stellar Collapse: trade this run for Stardust. */
-export function collapse(s: GameState): number {
+/**
+ * Stellar Collapse: trade this run for Stardust. A new star ignites: the next class in order,
+ * or once every class has burned, the one the player picks.
+ */
+export function collapse(s: GameState, nextStar?: string): number {
   if (!canCollapse(s)) return 0;
   const gain = stardustGain(s);
   s.stardust += gain;
   s.totalStardust += gain;
   s.collapses += 1;
+  const open = STARS.slice(0, starsUnlocked(s.collapses)).map((x) => x.id);
+  s.star = featureOpen(s, 'starpick') && nextStar && open.includes(nextStar) ? nextStar : defaultStar(s.collapses);
   const m = computeMods(s);
   s.energy = m.startEnergy;
   s.runEnergy = 0;
@@ -169,6 +179,7 @@ export function collapse(s: GameState): number {
   s.hoyleAt = 0;
   s.hoylePending = 0;
   s.exoticAt = 120;
+  s.orbit = 0; // a new ring starts centred
   return gain;
 }
 

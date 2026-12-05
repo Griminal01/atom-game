@@ -15,7 +15,7 @@ import { advanceTutorial } from './tutorial';
 export const AUTO_EVERY = 1;
 /** Auto-buy keeps this share of energy in reserve for the player. */
 export const AUTO_RESERVE = 0.7;
-/** PID Autotune never pushes heat above this ratio with a non-cryo upgrade. */
+/** Interlock Logic never pushes heat above this ratio with a non-cryo upgrade. */
 export const AUTO_HEAT_LIMIT = 0.95;
 
 export interface AutoReport { bought: number; upgraded: number; researched: string[]; hoyle: boolean }
@@ -41,6 +41,28 @@ export function step(s: GameState, dt: number, opts: TickOpts = {}): TickResult 
   return res;
 }
 
+/**
+ * Spend only the share above the reserve, levelling built reactions evenly: lowest level first,
+ * so cheap early reactions don't soak up everything. The PLC Sequencer's auto-buy, and what the
+ * balance bot does by hand before it owns one. Returns levels bought.
+ */
+export function levelReactions(s: GameState, m: Mods, reserve = AUTO_RESERVE, max = 40): number {
+  let n = 0;
+  for (let k = 0; k < max; k++) {
+    const budget = s.energy * (1 - reserve);
+    let best: { id: (typeof CHANNELS)[number]['id']; lvl: number; cost: number } | null = null;
+    for (const c of CHANNELS) {
+      if (!channelUnlocked(s, c.id, m) || s.channels[c.id] === 0) continue; // building a new reaction is the player's call
+      const cost = channelCost(s, c.id, m);
+      const lvl = s.channels[c.id];
+      if (cost <= budget && (!best || lvl < best.lvl || (lvl === best.lvl && cost < best.cost))) best = { id: c.id, lvl, cost };
+    }
+    if (!best || !buyChannel(s, best.id, 1)) break;
+    n++;
+  }
+  return n;
+}
+
 export function automate(s: GameState, m: Mods): AutoReport {
   const rep: AutoReport = { bought: 0, upgraded: 0, researched: [], hoyle: false };
   if (m.autoResearch && s.settings.autoResearch) {
@@ -50,22 +72,7 @@ export function automate(s: GameState, m: Mods): AutoReport {
       rep.researched.push(next.id);
     }
   }
-  if (m.autoBuy && s.settings.autoBuy) {
-    // spend only the share above the reserve, levelling reactions evenly:
-    // lowest level first, so cheap early reactions don't soak up everything
-    for (let k = 0; k < 40; k++) {
-      const budget = s.energy * (1 - AUTO_RESERVE);
-      let best: { id: (typeof CHANNELS)[number]['id']; lvl: number; cost: number } | null = null;
-      for (const c of CHANNELS) {
-        if (!channelUnlocked(s, c.id, m) || s.channels[c.id] === 0) continue; // building a new reaction is the player's call
-        const cost = channelCost(s, c.id, m);
-        const lvl = s.channels[c.id];
-        if (cost <= budget && (!best || lvl < best.lvl || (lvl === best.lvl && cost < best.cost))) best = { id: c.id, lvl, cost };
-      }
-      if (!best || !buyChannel(s, best.id, 1)) break;
-      rep.bought++;
-    }
-  }
+  if (m.autoBuy && s.settings.autoBuy) rep.bought += levelReactions(s, m);
   if (m.autoUpgrade && s.settings.autoUpgrade) {
     for (let k = 0; k < 12; k++) {
       const budget = s.energy * (1 - AUTO_RESERVE);

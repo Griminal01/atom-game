@@ -163,17 +163,26 @@ export function nucleusDataUrl(z: number, n: number, px = 16): string {
   return u;
 }
 
-/** Vertical deep-space gradient with a faint lab grid. */
-export function backgroundCanvas(w: number, h: number): HTMLCanvasElement {
+export interface SkyLook { sky: [string, string, string]; nebula: string; grid: string }
+
+/** Vertical deep-space gradient tinted by the current star, a nebula behind the ring, and a faint lab grid. */
+export function backgroundCanvas(w: number, h: number, look: SkyLook, ny = 0.4): HTMLCanvasElement {
   const [c, g] = canvas(Math.max(2, Math.ceil(w)), Math.max(2, Math.ceil(h)));
   const gr = g.createLinearGradient(0, 0, 0, h);
-  gr.addColorStop(0, '#070818');
-  gr.addColorStop(0.5, '#0a0d24');
-  gr.addColorStop(1, '#04050d');
+  gr.addColorStop(0, look.sky[0]);
+  gr.addColorStop(0.5, look.sky[1]);
+  gr.addColorStop(1, look.sky[2]);
   g.fillStyle = gr;
   g.fillRect(0, 0, w, h);
+  // the star's nebula, centred behind the ring
+  const nr = Math.max(w, h) * 0.55;
+  const nb = g.createRadialGradient(w / 2, h * ny, 0, w / 2, h * ny, nr);
+  nb.addColorStop(0, look.nebula);
+  nb.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = nb;
+  g.fillRect(0, 0, w, h);
   // grid
-  g.strokeStyle = 'rgba(90,120,255,0.05)';
+  g.strokeStyle = look.grid;
   g.lineWidth = 1;
   const step = 28;
   for (let x = (w / 2) % step; x < w; x += step) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }

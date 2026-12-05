@@ -1,4 +1,5 @@
 import LZString from 'lz-string';
+import { STAR_BY_ID, defaultStar } from '../data/stars';
 import { computeMods } from './rules';
 import { step } from './auto';
 import { emptyResult, type TickResult } from './sim';
@@ -34,10 +35,13 @@ export function migrate(raw: Partial<GameState>): GameState {
   const s = { ...fresh, ...raw } as GameState;
   if (raw.tut === undefined) s.tut = TUT_DONE; // saves from before the guided start skip it
   if (s.discovered.includes('Ne')) s.rings = Math.max(s.rings, 2);
+  if (!STAR_BY_ID[raw.star ?? '']) s.star = defaultStar(s.collapses); // saves from before star classes
   s.stocks = { ...fresh.stocks, ...raw.stocks };
   s.channels = { ...fresh.channels, ...raw.channels };
   s.settings = { ...fresh.settings, ...raw.settings };
   s.stats = { ...fresh.stats, ...raw.stats };
+  s.pid = { ...fresh.pid, ...raw.pid };
+  if (!Number.isFinite(s.orbit)) s.orbit = 0;
   s.made = { ...raw.made };
   s.refine = { ...raw.refine };
   s.expDone = { ...raw.expDone };

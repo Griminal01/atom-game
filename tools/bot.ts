@@ -10,7 +10,8 @@ import {
 } from '../src/core/rules';
 import { REFINEMENTS } from '../src/data/refinements';
 import { tick } from '../src/core/sim';
-import { step } from '../src/core/auto';
+import { levelReactions, step } from '../src/core/auto';
+import { setPid, steeringOpen } from '../src/core/steering';
 import { newGame, type GameState } from '../src/core/state';
 import { COMPONENTS, ringOf } from '../src/data/components';
 import { PERKS } from '../src/data/perks';
@@ -21,6 +22,8 @@ interface Action { label: string; cost: number; apply: (s: GameState) => boolean
 
 const HORIZON = 90;
 let LOCK = false;
+/** the sim minute of the last by-hand levelling pass */
+let handMin = -1;
 /** coarser projections and fewer decisions for long multi-run campaigns */
 let FAST = false;
 const CHECKPOINTS = [60, 120, 300, 600, 1200, 1800, 2700, 3600, 5400, 7200, 7800, 9000, 10800, 12600, 14400];
@@ -81,6 +84,11 @@ function decide(s: GameState, rate: number): void {
   }
   for (const sc of SCIENTISTS) recruitScientist(s, sc.id);
   for (const sc of SCIENTISTS) levelScientist(s, sc.id);
+  // once beam steering is open, a player spends a minute tuning the loop (not perfectly)
+  if (steeringOpen(s) && s.pid.kp === 1 && s.pid.ki === 0) setPid(s, { kp: 2.5, ki: 0.9, kd: 0.8 });
+  // before the PLC Sequencer arrives (Star Ladder), a player levels the reactions by hand
+  // (an idle player glances in now and then, so a few levels a minute, not a perfect sweep)
+  if (!computeMods(s).autoBuy && s.channels.source > 0 && Math.floor(s.time / 60) !== handMin) { levelReactions(s, computeMods(s), 0.7, 8); handMin = Math.floor(s.time / 60); }
 
   // a player always opens a newly unlocked channel once it's cheap
   {

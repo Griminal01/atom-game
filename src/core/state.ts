@@ -63,6 +63,11 @@ export interface GameState {
   stardust: number;
   totalStardust: number;
   collapses: number;
+  /** class of the star burning now (data/stars): it sets the scene's colours */
+  star: string;
+  /** beam steering (core/steering): orbit drift 0 (centred) .. 1, and the loop's gains (kept forever) */
+  orbit: number;
+  pid: { kp: number; ki: number; kd: number };
   perks: Record<string, number>;
   buffs: Buff[];
   combo: number;
@@ -132,6 +137,9 @@ export function newGame(now = Date.now()): GameState {
     stardust: 0,
     totalStardust: 0,
     collapses: 0,
+    star: 'G',
+    orbit: 0,
+    pid: { kp: 1, ki: 0, kd: 0 },
     perks: {},
     buffs: [],
     combo: 0,

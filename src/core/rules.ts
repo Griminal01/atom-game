@@ -1,3 +1,5 @@
+import { featureOpen } from '../data/ladder';
+import { focusMult } from './steering';
 import { CHANNELS, CHANNEL_BY_ID, type ChannelId } from '../data/channels';
 import { BASE_COOLING, COMP_BY_ID, RINGS, isIP, ringOf, type CompType } from '../data/components';
 import { PERKS } from '../data/perks';
@@ -182,7 +184,8 @@ export function colliderStats(s: GameState, m: Mods): ColliderStats {
   const beam = Math.min(b.bend, b.accel) * boost;
   const rawLumi = rs.slice(0, s.rings).reduce((a, r) => a * (1 + r.quad), 1);
   // past the knee, focusing harder squeezes out less and less extra luminosity
-  const lumi = rawLumi <= LUMI_KNEE ? rawLumi : LUMI_KNEE * Math.pow(rawLumi / LUMI_KNEE, LUMI_TAIL);
+  // a well-centred orbit (beam steering) collides more often: applied after the knee, so it always counts
+  const lumi = (rawLumi <= LUMI_KNEE ? rawLumi : LUMI_KNEE * Math.pow(rawLumi / LUMI_KNEE, LUMI_TAIL)) * focusMult(s);
   return { bend: b.bend, accel: b.accel, boost, rings: rs, beam, lumi, heat, cooling, ratio, eff, dataRate: data, slots };
 }
 
@@ -340,7 +343,7 @@ export function buyAllPreview(s: GameState): { count: number; cost: number } {
 }
 
 export function refineUnlocked(s: GameState): boolean {
-  return s.research.length >= REFINE_UNLOCK;
+  return featureOpen(s, 'refine') && s.research.length >= REFINE_UNLOCK;
 }
 
 export function refineCost(s: GameState, id: string, count = 1): number {
@@ -360,7 +363,7 @@ export { paperCost };
 
 export function researchAvailable(s: GameState, id: string): boolean {
   const r = RESEARCH_BY_ID[id];
-  return !!r && !s.research.includes(id) && r.req.every((q) => s.research.includes(q));
+  return !!r && !s.research.includes(id) && r.req.every((q) => s.research.includes(q)) && (!r.gate || featureOpen(s, r.gate));
 }
 
 // ---------- the Iron Wall ----------

@@ -7,6 +7,7 @@ import { game } from '../game';
 import { IconDust } from './icons';
 import { ExperimentsView } from './experiments';
 import { labsOpen } from '../core/experiments';
+import { LadderTrack, StarLine } from './star';
 
 /** Where this star's Stardust-per-minute sits against its best: collapse near the peak for the fastest climb. */
 function DustMeter() {
@@ -68,10 +69,11 @@ export function CosmosPanel() {
       <div class="sec-h">
         <div>
           <h2>Cosmos</h2>
-          <div class="sub">Collapses so far: {s.collapses}</div>
+          <div class="sub">Star {s.collapses + 1} · <StarLine id={s.lab ? s.lab.main.star : s.star} /></div>
         </div>
         <span class="dust num"><IconDust />{fmtNum(s.stardust)}</span>
       </div>
+      <LadderTrack s={s.lab ? s.lab.main : s} />
       {labsOpen(s) && (
         <div class="seg lab-seg" style={{ marginBottom: "10px" }}>
           {([['stars', 'Stars'], ['exp', 'Experiments']] as const).map(([v, label]) => (

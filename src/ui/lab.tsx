@@ -9,7 +9,9 @@ import { SCIENTISTS } from '../data/scientists';
 import { ELEMENT_BY_SYM } from '../data/elements';
 import { scientistAvailable } from '../core/actions';
 import { game } from '../game';
-import { IconData, IconQuark } from './icons';
+import { IconData, IconLock, IconQuark } from './icons';
+import { RUNG, featureOpen } from '../data/ladder';
+import { LockedTeaser } from './star';
 
 type View = 'tree' | 'refine' | 'staff';
 
@@ -128,7 +130,7 @@ function BranchTree({ branch, sel, onSel }: { branch: Branch; sel: string | null
             style={{ gridColumn: r.x + 1, gridRow: r.y + 1, '--bc': BRANCH_COLOR[branch] }}
             onClick={() => onSel(r.id)}
           >
-            <span class="nm">{r.name}</span>
+            <span class="nm">{r.gate && !featureOpen(s, r.gate) && <IconLock />}{r.name}</span>
             <span class="c num">{done ? '✓' : <><IconData />{fmtNum(r.cost)}</>}</span>
             {ext.length > 0 && !done && <span class="ext" title="Needs research from another branch" style={{ '--xc': BRANCH_COLOR[RESEARCH_BY_ID[ext[0]].branch] }} />}
           </button>
@@ -144,6 +146,7 @@ function NodeDetail({ r, onClose }: { r: ResearchDef; onClose: () => void }) {
   const avail = researchAvailable(s, r.id);
   const afford = avail && s.data >= r.cost;
   const short = r.cost - s.data;
+  const gated = r.gate && !featureOpen(s, r.gate) ? RUNG[r.gate] : null;
   return (
     <div class="node-detail" style={{ '--bc': BRANCH_COLOR[r.branch] }}>
       <div class="row">
@@ -163,7 +166,7 @@ function NodeDetail({ r, onClose }: { r: ResearchDef; onClose: () => void }) {
         <div class="pill" style={{ display: 'inline-block' }}>Researched</div>
       ) : (
         <button class={`buy wide ${afford ? 'ok violet' : ''}`} onClick={() => game.research(r.id)}>
-          <span class="x">{!avail ? 'Locked: research the ones above first' : afford ? 'Research' : `Need ${fmtNum(short)} more Data`}</span>
+          <span class="x">{gated ? `Star Ladder: opens on collapse ${gated.at}` : !avail ? 'Locked: research the ones above first' : afford ? 'Research' : `Need ${fmtNum(short)} more Data`}</span>
           <span class="c num"><IconData />{fmtNum(r.cost)}</span>
         </button>
       )}
@@ -178,6 +181,7 @@ function RefineView() {
   const open = refineUnlocked(s);
   const pc = paperCost(s.papers);
   const nextTitle = PAPER_TITLES[s.papers % PAPER_TITLES.length];
+  if (!featureOpen(s, 'refine')) return <div style={{ marginTop: '12px' }}><LockedTeaser rung={RUNG.refine} collapses={s.lab ? s.lab.main.collapses : s.collapses} /></div>;
   return (
     <>
       <div class="sec-h" style={{ marginTop: '12px' }}>
@@ -246,6 +250,7 @@ function StaffView() {
       <div class="sub" style={{ margin: '12px 2px 10px', fontSize: '11px', color: 'var(--muted)' }}>
         Recruit with Quarks (from discoveries and papers), train with Data. Scientists stay through Collapse.
       </div>
+      {!featureOpen(s, 'scientists') && <div style={{ marginBottom: '10px' }}><LockedTeaser rung={RUNG.scientists} collapses={s.lab ? s.lab.main.collapses : s.collapses} /></div>}
       {SCIENTISTS.map((sc) => {
         const lvl = s.scientists[sc.id] ?? 0;
         if (!scientistAvailable(s, sc.id)) {
@@ -257,7 +262,7 @@ function StaffView() {
               <div class="face">?</div>
               <div>
                 <div class="n">{sc.title}</div>
-                <div class="b">Joins when you discover {ELEMENT_BY_SYM[sc.unlock!].name}.</div>
+                <div class="b">{featureOpen(s, 'scientists') ? `Joins when you discover ${ELEMENT_BY_SYM[sc.unlock!].name}.` : `Joins with the Collaboration (collapse ${RUNG.scientists.at}), once you discover ${ELEMENT_BY_SYM[sc.unlock!].name}.`}</div>
               </div>
             </div>
           );

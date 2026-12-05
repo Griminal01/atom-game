@@ -1,4 +1,5 @@
 import type { Mods } from '../core/mods';
+import type { Feature } from './ladder';
 
 export type Branch = 'magnets' | 'accel' | 'optics' | 'detect' | 'cryo' | 'theory' | 'auto';
 
@@ -13,6 +14,8 @@ export interface ResearchDef {
   x: number;
   y: number;
   apply: (m: Mods) => void;
+  /** a Star Ladder feature that must be open before this node can be bought */
+  gate?: Feature;
 }
 
 export const BRANCHES: { id: Branch; name: string; blurb: string }[] = [
@@ -169,12 +172,12 @@ export const RESEARCH: ResearchDef[] = [
     desc: 'Offline earnings cap +1 h.', apply: (m) => { m.offlineCapH += 1; } },
   { id: 'autovent', name: 'Quench Protection', branch: 'auto', x: 0, y: 1, cost: 18000, req: ['logbook', 'lhe'],
     desc: 'Quenched magnets vent themselves automatically.', apply: (m) => { m.autoVent = true; } },
-  { id: 'plc', name: 'PLC Sequencer', branch: 'auto', x: 1, y: 1, cost: 300000, req: ['logbook'],
+  { id: 'plc', name: 'PLC Sequencer', branch: 'auto', x: 1, y: 1, cost: 300000, req: ['logbook'], gate: 'automation',
     desc: 'AUTO-BUY: levels your built reactions evenly, lowest level first, keeping a 70% energy reserve. Toggle it on the Reactor tab.', apply: (m) => { m.autoBuy = true; } },
   { id: 'scada', name: 'SCADA Overview', branch: 'auto', x: 2, y: 1, cost: 720000, req: ['logbook'],
     desc: 'Offline earnings cap +2 h.', apply: (m) => { m.offlineCapH += 2; } },
-  { id: 'pid', name: 'PID Autotune', branch: 'auto', x: 1, y: 2, cost: 3e6, req: ['plc'],
-    desc: 'AUTO-UPGRADE: upgrades collider parts, holding heat under 95%. Toggle it on the Collider tab.', apply: (m) => { m.autoUpgrade = true; } },
+  { id: 'pid', name: 'Interlock Logic', branch: 'auto', x: 1, y: 2, cost: 3e6, req: ['plc'],
+    desc: 'AUTO-UPGRADE: interlocked upgrades of collider parts, holding heat under 95%. Toggle it on the Collider tab.', apply: (m) => { m.autoUpgrade = true; } },
   { id: 'lockin', name: 'Resonance Lock-in', branch: 'auto', x: 2, y: 2, cost: 1.8e6, req: ['scada', 'hoylepred'],
     desc: 'Hoyle windows you miss resolve as Good automatically.', apply: (m) => { m.autoHoyle = true; } },
   { id: 'grant', name: 'Grant Committee', branch: 'auto', x: 0, y: 3, cost: 1.2e7, req: ['pid'],

@@ -53,7 +53,11 @@ describe('data sinks', () => {
   it('refinements need the tree under way, then level up and stack', () => {
     const s = newGame(0);
     s.data = 1e9;
-    expect(buyRefinement(s, 'rates')).toBe(0);
+    s.research = RESEARCH.slice(0, REFINE_UNLOCK).map((r) => r.id);
+    expect(buyRefinement(s, 'rates')).toBe(0); // not yet on the Star Ladder
+    s.collapses = 4;
+    s.research = RESEARCH.slice(0, REFINE_UNLOCK - 1).map((r) => r.id);
+    expect(buyRefinement(s, 'rates')).toBe(0); // the tree is not far enough along
     s.research = RESEARCH.slice(0, REFINE_UNLOCK).map((r) => r.id);
     const before = computeMods(s).allRate;
     const c1 = refineCost(s, 'rates');
@@ -69,6 +73,8 @@ describe('data sinks', () => {
   it('papers give a quark and a permanent bonus that survives collapse', () => {
     const s = newGame(0);
     s.data = paperCost(0) + paperCost(1) + 1; // +1: floating-point slack
+    expect(publishPaper(s)).toBeNull(); // papers come with the Star Ladder
+    s.collapses = 4;
     expect(publishPaper(s)).toBeTruthy();
     expect(publishPaper(s)).toBeTruthy();
     expect(publishPaper(s)).toBeNull();

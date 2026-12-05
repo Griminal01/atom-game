@@ -9,7 +9,7 @@ import { newGame, type GameState } from '../src/core/state';
 function veteran(): GameState {
   const s = newGame(0);
   s.discovered.push('He', 'C', 'N', 'O');
-  s.collapses = 1;
+  s.collapses = 5; // experiments open on the Star Ladder
   s.channels.source = 3;
   s.channels.pp = 20;
   s.energy = 1e9;

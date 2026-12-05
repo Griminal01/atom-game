@@ -26,6 +26,7 @@ import { haptic, setHaptics } from './platform/haptics';
 import { loadGame, saveGame, wipeGame } from './platform/storage';
 import { Renderer, type Popup } from './render/scene';
 import { tabOpen, TUT_DONE, TUT_STEPS, type TutTab } from './core/tutorial';
+import * as St from './core/steering';
 import * as X from './core/experiments';
 import type { LabResult } from './core/experiments';
 
@@ -118,6 +119,7 @@ class Game {
     matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', () => this.applyMotion());
     const r = this.renderer;
     r.onCoreTap = () => this.tapCore();
+    r.onSteer = (a) => this.steer(a);
     r.onSlotTap = (i) => this.slotTapped(i);
     r.onExoticCatch = (k) => this.exoticCaught(k);
     r.onLowFps = () => {
@@ -345,11 +347,25 @@ class Game {
       quality: s.settings.quality,
       beamOn: s.channels.source > 0,
       rings: this.zoomHold ? 1 : s.rings,
+      star: s.star,
+      orbit: St.steeringOpen(s) ? s.orbit : -1,
     });
     synth.setBeam(c.beam);
   }
 
   // ------------------------------------------------------------- active play
+
+  /** Beam steering: a drag on the ring pulls the orbit back toward centre. */
+  steer(amount: number): void {
+    const before = this.s.orbit;
+    St.steer(this.s, amount);
+    if (before > 0.04 && this.s.orbit <= 0.04) { haptic.tap(); synth.tap(true, 0); }
+  }
+
+  setPid(p: Partial<St.Pid>): void {
+    St.setPid(this.s, p);
+    this.bump();
+  }
 
   tapCore(): void {
     synth.unlock();
@@ -544,8 +560,8 @@ class Game {
     this.bump();
   }
 
-  async collapse(): Promise<void> {
-    const gain = A.collapse(this.s);
+  async collapse(nextStar?: string): Promise<void> {
+    const gain = A.collapse(this.s, nextStar);
     if (!gain) return;
     this.modal.value = null;
     synth.collapse();

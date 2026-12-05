@@ -7,6 +7,9 @@ import { game, type Modal } from '../game';
 import { nucleusDataUrl } from '../render/textures';
 import { IconBolt, IconData, IconDust, IconQuark } from './icons';
 import { LabDone, LabStart } from './experiments';
+import { RUNG, rungsAt } from '../data/ladder';
+import { STARS, STAR_BY_ID, defaultStar, fmtTemp, starsUnlocked } from '../data/stars';
+import { LadderReveal, StarLine, StarOrb, starColor } from './star';
 
 export function Modals() {
   game.version.value;
@@ -250,10 +253,15 @@ function Intro({ page }: { page: number }) {
 function CollapseConfirm() {
   const s = game.s;
   const gain = stardustGain(s);
+  const n = s.collapses + 1;
+  // once every class has burned, the player picks the next star
+  const pickable = n >= RUNG.starpick.at;
+  const [pick, setPick] = useState(defaultStar(n));
+  const next = pickable ? pick : defaultStar(n);
+  const choices = STARS.slice(0, starsUnlocked(n));
   return (
     <>
       <div class="kicker" style={{ color: '#ffe8a3' }}>Stellar Collapse</div>
-      <div class="intro-art" style={{ filter: 'drop-shadow(0 0 20px #ffe8a3)' }}>✺</div>
       <h2>Collapse the star?</h2>
       <div class="lead">
         You'll lose this run's energy, reactions, collider and research. You keep {s.discovered.length} discovered elements
@@ -262,22 +270,53 @@ function CollapseConfirm() {
       <div class="rewards">
         <span class="reward" style={{ color: '#ffe8a3' }}><IconDust />+{fmtNum(gain)} Stardust</span>
       </div>
-      <div class="row" style={{ gap: '8px' }}>
+      <div class="next-star">
+        <StarOrb id={next} size={44} />
+        <div class="grow">
+          <div class="ns-k">{pickable ? 'Choose the next star' : 'Your next star'}</div>
+          <StarLine id={next} />
+        </div>
+      </div>
+      {pickable && (
+        <div class="star-pick" role="radiogroup" aria-label="Next star">
+          {choices.map((st) => (
+            <button key={st.id} role="radio" aria-checked={pick === st.id} class={pick === st.id ? 'on' : ''} onClick={() => setPick(st.id)} title={st.name}>
+              <StarOrb id={st.id} size={26} />
+              <span>{st.cls.split(' ')[0]}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <LadderReveal rungs={rungsAt(n)} title="It also brings" />
+      <div class="row" style={{ gap: '8px', marginTop: '12px' }}>
         <button class="btn grow" style={{ height: '48px' }} onClick={() => game.closeModal()}>Not yet</button>
-        <button class="buy ok gold wide grow" style={{ width: 'auto' }} onClick={() => { game.closeModal(); game.collapse(); }}><span class="x">Collapse</span></button>
+        <button class="buy ok gold wide grow" style={{ width: 'auto' }} onClick={() => { game.closeModal(); game.collapse(pickable ? pick : undefined); }}><span class="x">Collapse</span></button>
       </div>
     </>
   );
 }
 
 function Collapsed({ gain }: { gain: number }) {
+  const s = game.s;
+  const st = STAR_BY_ID[s.star] ?? STARS[0];
+  const rungs = rungsAt(s.collapses);
+  const first = s.collapses === 1;
+  const goCollider = rungs.some((r) => r.feature === 'steering');
   return (
     <>
-      <div class="kicker" style={{ color: '#ffe8a3' }}>A new star ignites</div>
-      <div class="intro-art" style={{ filter: 'drop-shadow(0 0 20px #ffe8a3)' }}>✦</div>
-      <h2>+{fmtNum(gain)} Stardust</h2>
-      <div class="lead">Spend Stardust on the constellation in the Cosmos tab. Each lit star is permanent. Look for Cosmic Rays: some elements can't be made in stars at all.</div>
-      <button class="buy ok gold wide" onClick={() => { game.closeModal(); game.tab.value = 'cosmos'; game.bump(); }}><span class="x">Open the Cosmos</span></button>
+      <div class="kicker" style={{ color: starColor(st) }}>A new star ignites · Star {s.collapses + 1}</div>
+      <div class="ignite"><StarOrb id={st.id} size={96} pulse={!game.calmMotion()} /></div>
+      <h2 style={{ color: starColor(st), marginBottom: '2px' }}>{st.name}</h2>
+      <div class="sub" style={{ textAlign: 'center', marginBottom: '8px' }}>{st.cls} · {fmtTemp(st.temp)} · like {st.like}</div>
+      <div class="lead">{st.fact}</div>
+      <div class="rewards">
+        <span class="reward" style={{ color: '#ffe8a3' }}><IconDust />+{fmtNum(gain)} Stardust</span>
+      </div>
+      <LadderReveal rungs={rungs} title="New on the Star Ladder" />
+      {first && <div class="lead" style={{ marginTop: '10px' }}>Spend Stardust on the constellation in the Cosmos tab. Each lit star is permanent. Look for Cosmic Rays: some elements can't be made in stars at all.</div>}
+      <button class="buy ok gold wide" style={{ marginTop: '12px' }} onClick={() => { game.closeModal(); game.tab.value = goCollider ? 'collider' : 'cosmos'; game.bump(); }}>
+        <span class="x">{goCollider ? 'Open the Collider' : 'Open the Cosmos'}</span>
+      </button>
     </>
   );
 }

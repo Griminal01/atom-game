@@ -6,6 +6,7 @@ import type { ExoticKind } from '../core/sim';
 import type { Slot } from '../core/state';
 import { COMP_BY_ID, RING_SLOTS, RINGS, ringOf } from '../data/components';
 import { ISOTOPES, type Iso } from '../data/isotopes';
+import { STAR_BY_ID, STARS, type StarLook } from '../data/stars';
 import { backgroundCanvas, dotTex, glowTex, nucleusTex, ringTex, streakTex, swirlTex } from './textures';
 import { Texture as PixiTexture } from 'pixi.js';
 
@@ -27,6 +28,10 @@ export interface RenderView {
   beamOn: boolean;
   /** rings built: 2 adds the Synchrotron around the Booster */
   rings: number;
+  /** the current star's class: sets the scene's colours */
+  star: string;
+  /** beam steering: orbit drift 0..1, or -1 before steering is on the Star Ladder */
+  orbit: number;
 }
 
 interface Particle {
@@ -73,6 +78,10 @@ export class Renderer {
   private stars = new Container();
   private ringG = new Graphics();
   private ringGlow = new Sprite();
+  /** the current star's own light, a soft glow behind the ring */
+  private starGlow = new Sprite();
+  private look: StarLook = STARS[0].look;
+  private lookId = '';
   private slotLayer = new Container();
   private glowLayer = new Container(); // additive, bloom applied on high
   private beamLayer = new Container();
@@ -128,6 +137,12 @@ export class Renderer {
 
   onSlotTap: (i: number) => void = () => {};
   onCoreTap: (x: number, y: number) => void = () => {};
+  /** a drag that pushes the drifting orbit back toward centre: amount in full-drift units */
+  onSteer: (amount: number) => void = () => {};
+  private orbitG = new Graphics();
+  /** drawn orbit drift, eased toward the sim's so a drag feels immediate */
+  private orbitShown = 0;
+  private drag: { x: number; y: number; moved: number } | null = null;
   onExoticCatch: (kind: ExoticKind) => void = () => {};
   onLowFps: () => void = () => {};
 
@@ -135,6 +150,30 @@ export class Renderer {
   wake(): void {
     this.touchedAt = performance.now();
     if (this.dozing) { this.dozing = false; this.app.ticker.maxFPS = 0; this.fpsAvg = 60; }
+  }
+
+  /** Repaint the scene in a star class's colours; `ignite` adds a flash for a new star. */
+  setStar(id: string, ignite = false): void {
+    const st = STAR_BY_ID[id] ?? STARS[0];
+    this.lookId = st.id;
+    this.look = st.look;
+    const L = st.look;
+    this.ringGlow.tint = L.ringGlow;
+    this.starGlow.tint = L.glow;
+    for (const ring of this.bunches) {
+      ring[0].forEach((s) => { s.tint = L.beamA; });
+      ring[1].forEach((s) => { s.tint = L.beamB; });
+    }
+    const tw = mixColor(0xffffff, L.glow, 0.45);
+    for (const s of this.stars.children as Sprite[]) s.tint = tw;
+    this.bgKey = '';
+    if (this.W > 0) this.layout();
+    if (ignite) {
+      this.wake();
+      this.flash(this.cx, this.cy, L.glow, this.R * 2.4, 1.1);
+      this.ring(this.cx, this.cy, L.glow, this.R * 0.6, 1.2);
+      this.spark(this.cx, this.cy, L.glow, 40, this.R * 2.6, 1.2);
+    }
   }
 
   private cineActive(): boolean { return this.cine.children.length > 0; }
@@ -158,14 +197,19 @@ export class Renderer {
     window.addEventListener('wheel', () => this.wake(), { passive: true });
     const st = this.app.stage;
     st.addChild(this.root);
-    this.root.addChild(this.bg, this.stars, this.ringGlow, this.ringG, this.glowLayer, this.slotLayer, this.nucleiLayer, this.exoticLayer, this.popupLayer, this.cine);
+    this.root.addChild(this.bg, this.stars, this.starGlow, this.ringGlow, this.ringG, this.orbitG, this.glowLayer, this.slotLayer, this.nucleiLayer, this.exoticLayer, this.popupLayer, this.cine);
     this.glowLayer.addChild(this.beamLayer, this.coreLayer, this.fxLayer);
 
     this.ringGlow.texture = ringTex();
     this.ringGlow.anchor.set(0.5);
     this.ringGlow.blendMode = 'add';
-    this.ringGlow.tint = 0x3a5cff;
+    this.ringGlow.tint = this.look.ringGlow;
     this.ringGlow.alpha = 0.45;
+    this.starGlow.texture = glowTex();
+    this.starGlow.anchor.set(0.5);
+    this.starGlow.blendMode = 'add';
+    this.starGlow.tint = this.look.glow;
+    this.starGlow.alpha = 0.16;
 
     // core
     for (const s of [this.coreGlow, this.coreSwirlA, this.coreSwirlB, this.coreDot, this.approach]) {
@@ -183,6 +227,7 @@ export class Renderer {
     this.hitCore.cursor = 'pointer';
     this.hitCore.on('pointerdown', (e) => this.onCoreTap(e.global.x, e.global.y));
     this.root.addChildAt(this.hitCore, 2);
+    this.initSteering();
 
     // bunches
     for (let r = 0; r < 2; r++) {
@@ -191,7 +236,7 @@ export class Renderer {
           const s = new Sprite(dotTex());
           s.anchor.set(0.5);
           s.blendMode = 'add';
-          s.tint = b === 0 ? 0xff4d6d : 0x4dc3ff;
+          s.tint = b === 0 ? this.look.beamA : this.look.beamB;
           s.visible = false;
           this.beamLayer.addChild(s);
           this.bunches[r][b].push(s);
@@ -257,17 +302,21 @@ export class Renderer {
     this.cy = this.top + avail / 2;
     this.R = Math.max(36, Math.min(this.W * 0.38, avail * 0.4));
     // the backdrop only depends on the screen size; skip the rebuild while the sheet animates
-    const bgKey = `${this.W}x${this.H}`;
+    const size = `${this.W}x${this.H}`;
+    const bgKey = `${size}:${this.lookId}`;
     if (bgKey !== this.bgKey) {
+      const resized = !this.bgKey.startsWith(size + ':');
       this.bgKey = bgKey;
       const old = this.bg.texture;
-      this.bg.texture = PixiTexture.from(backgroundCanvas(this.W, this.H));
+      this.bg.texture = PixiTexture.from(backgroundCanvas(this.W, this.H, this.look, 0.36));
       if (old && old !== PixiTexture.EMPTY) old.destroy(true);
-      for (const s of this.stars.children) s.position.set(Math.random() * this.W, Math.random() * this.H);
+      if (resized) for (const s of this.stars.children) s.position.set(Math.random() * this.W, Math.random() * this.H);
     }
     this.ringGlow.position.set(this.cx, this.cy);
     const Ro = this.ringR(0) * (1 - this.mix) + this.ringR(1) * this.mix;
     this.ringGlow.scale.set((Ro / 77) * 1.0);
+    this.starGlow.position.set(this.cx, this.cy);
+    this.starGlow.scale.set((Ro * 2.3) / 128);
     // the core is the tap target; with two rings keep it inside the Booster so Synchrotron slots stay tappable
     this.hitCore.hitArea = new Circle(this.cx, this.cy, this.mix > 0.5 ? this.ringR(0) * 1.05 : this.R * 0.82);
     for (const n of this.slotNodes) n.key = '';
@@ -279,6 +328,7 @@ export class Renderer {
   update(v: RenderView): void {
     this.view = v;
     if (v.quality !== this.quality) this.setQuality(v.quality);
+    if (v.star !== this.lookId) this.setStar(v.star, this.lookId !== '' && this.W > 0);
     this.drawRing(v);
     this.syncFloaters(v);
   }
@@ -323,6 +373,7 @@ export class Renderer {
     const SHOT = 0.45;
     this.shots = this.shots.filter((t0) => now - t0 < SHOT * 1.6).slice(-10);
     const beamOn = v?.beamOn ?? true;
+    const off = this.orbitFrame(dt);
     for (let r = 0; r < 2; r++) {
       const rr0 = this.ringR(r);
       const ringA = this.ringAlpha(r);
@@ -343,7 +394,7 @@ export class Renderer {
             const a = base - dir * j * (r ? 0.024 : 0.032);
             const rr = rr0 + (b === 0 ? -2 : 2);
             s.visible = true;
-            s.position.set(this.cx + Math.cos(a) * rr, this.cy + Math.sin(a) * rr);
+            s.position.set(this.cx + off.x + Math.cos(a) * rr, this.cy + off.y + Math.sin(a) * rr);
             const f = 1 - j / trail;
             s.alpha = f * (j === 0 ? 1 : 0.6) * fade;
             s.scale.set((j === 0 ? 0.55 : 0.4 * f + 0.1) * (Math.max(rr0, 60) / 140));
@@ -472,6 +523,88 @@ export class Renderer {
 
   // ---------------------------------------------------------------- ring
 
+  // ---------------------------------------------------------------- beam steering
+
+  /** Which way the orbit has drifted: turns slowly, so the drag direction changes from star to star. */
+  private orbitDir(): { x: number; y: number } {
+    const a = 0.9 + (this.view?.simTime ?? 0) * 0.015;
+    return { x: Math.cos(a), y: Math.sin(a) };
+  }
+
+  /** Screen offset of the circulating beam for the drawn drift. */
+  private orbitOffset(): { x: number; y: number } {
+    const d = this.orbitShown;
+    if (d <= 0) return { x: 0, y: 0 };
+    const u = this.orbitDir();
+    const k = d * this.coreR() * 0.16;
+    return { x: u.x * k, y: u.y * k };
+  }
+
+  /** Ease the drawn drift and redraw the real orbit and its drag hint. Returns the beam offset. */
+  private orbitFrame(dt: number): { x: number; y: number } {
+    const target = Math.max(0, this.view?.orbit ?? -1);
+    const on = (this.view?.orbit ?? -1) >= 0 && (this.view?.beamOn ?? false);
+    this.orbitShown += (target - this.orbitShown) * Math.min(1, dt * 8);
+    const g = this.orbitG;
+    g.clear();
+    if (!on || this.orbitShown < 0.02) return on ? this.orbitOffset() : { x: 0, y: 0 };
+    const off = this.orbitOffset();
+    const R = this.mix > 0.5 ? this.ringR(1) : this.ringR(0);
+    const d = this.orbitShown;
+    // the real orbit, off the design one
+    g.circle(this.cx + off.x, this.cy + off.y, R).stroke({ width: 1.5, color: this.look.beamA, alpha: 0.15 + 0.35 * d });
+    // a hint once it's well off: chevrons on the far side, pointing back to centre
+    if (d > 0.3 && !this.drag) {
+      const u = this.orbitDir();
+      const t = (performance.now() / 900) % 1;
+      const base = R + R * 0.28;
+      for (let k = 0; k < 3; k++) {
+        const r0 = base - ((k + t) / 3) * R * 0.22;
+        const px = this.cx + u.x * r0, py = this.cy + u.y * r0;
+        const s = R * 0.075;
+        const nx = -u.y, ny = u.x;
+        const a = (1 - Math.abs(((k + t) / 3) - 0.5) * 2) * 0.8 * Math.min(1, (d - 0.3) * 3);
+        g.moveTo(px + nx * s + u.x * s, py + ny * s + u.y * s).lineTo(px, py).lineTo(px - nx * s + u.x * s, py - ny * s + u.y * s)
+          .stroke({ width: 3, color: this.look.ringLine, alpha: a, cap: 'round', join: 'round' });
+      }
+    }
+    return off;
+  }
+
+  /**
+   * Drag anywhere over the ring to push the drifted orbit back: only motion toward centre
+   * (against the drift) counts. A tap on the core still fires a bunch as before.
+   */
+  private initSteering(): void {
+    const el = this.app.canvas;
+    el.addEventListener('pointerdown', (e) => {
+      if ((this.view?.orbit ?? -1) < 0) return;
+      const dx = e.offsetX - this.cx, dy = e.offsetY - this.cy;
+      const Ro = this.mix > 0.5 ? this.ringR(1) : this.ringR(0);
+      if (dx * dx + dy * dy > (Ro * 1.35) ** 2) return;
+      this.drag = { x: e.offsetX, y: e.offsetY, moved: 0 };
+    }, { passive: true });
+    el.addEventListener('pointermove', (e) => {
+      const d = this.drag;
+      if (!d) return;
+      const mx = e.offsetX - d.x, my = e.offsetY - d.y;
+      d.x = e.offsetX; d.y = e.offsetY;
+      d.moved += Math.hypot(mx, my);
+      if (d.moved < 8) return; // a tap, not a drag
+      const u = this.orbitDir();
+      const toward = -(mx * u.x + my * u.y);
+      if (toward > 0) {
+        const amt = toward / (this.coreR() * 0.9);
+        this.orbitShown = Math.max(0, this.orbitShown - amt);
+        this.onSteer(amt);
+      }
+    }, { passive: true });
+    const end = () => { this.drag = null; };
+    el.addEventListener('pointerup', end, { passive: true });
+    el.addEventListener('pointercancel', end, { passive: true });
+    el.addEventListener('pointerleave', end, { passive: true });
+  }
+
   /** Radius of ring r on screen: the Booster shrinks into the middle as the Synchrotron appears. */
   ringR(r: number): number {
     return r === 0 ? this.R * (1 - 0.56 * this.mix) : this.R * (1.7 - 0.7 * this.mix);
@@ -516,7 +649,7 @@ export class Renderer {
       if (al <= 0.01) continue;
       // beam pipe
       g.circle(this.cx, this.cy, R).stroke({ width: Math.max(r ? 7 : 6, R * 0.06 * (r ? 0.7 : 1)), color: 0x121a3d, alpha: al });
-      g.circle(this.cx, this.cy, R).stroke({ width: 1.5, color: r ? 0x7c5cff : 0x5a78ff, alpha: 0.55 * al });
+      g.circle(this.cx, this.cy, R).stroke({ width: 1.5, color: r ? mixColor(this.look.ringLine, 0x7c5cff, 0.5) : this.look.ringLine, alpha: 0.55 * al });
       g.circle(this.cx, this.cy, R * 1.075).stroke({ width: 1, color: 0x2a3880, alpha: 0.5 * al });
       g.circle(this.cx, this.cy, R * 0.925).stroke({ width: 1, color: 0x2a3880, alpha: 0.5 * al });
     }
@@ -564,7 +697,7 @@ export class Renderer {
       gg.clear();
       if (!sl) {
         gg.roundRect(-w / 2, -h / 2, w, h, h * 0.35).stroke({ width: 1, color: sel ? 0xffffff : 0x3a4a9a, alpha: sel ? 0.9 : 0.6 });
-        gg.moveTo(-4, 0).lineTo(4, 0).moveTo(0, -4).lineTo(0, 4).stroke({ width: 1.5, color: 0x5a78ff, alpha: 0.7 });
+        gg.moveTo(-4, 0).lineTo(4, 0).moveTo(0, -4).lineTo(0, 4).stroke({ width: 1.5, color: this.look.ringLine, alpha: 0.7 });
         node.glow.visible = false;
         node.label.text = '';
         continue;
@@ -921,4 +1054,10 @@ export class Renderer {
   }
 
   get beatPeriod(): number { return BEAT; }
+}
+
+/** Linear blend of two 0xRRGGBB colours. */
+function mixColor(a: number, b: number, t: number): number {
+  const ch = (sh: number) => Math.round(((a >> sh) & 255) * (1 - t) + ((b >> sh) & 255) * t) << sh;
+  return ch(16) | ch(8) | ch(0);
 }

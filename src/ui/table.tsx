@@ -1,3 +1,4 @@
+import { STAR_BY_ID } from '../data/stars';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fmtEnergy, fmtNum, fmtTime } from '../core/format';
 import { coreMass, nextDiscovery } from '../core/rules';
@@ -145,6 +146,7 @@ function Stats() {
     ],
     [
       ['Stars collapsed', fmtNum(s.collapses)],
+      ['Star burning now', `${STAR_BY_ID[s.star]?.name ?? '?'} (${STAR_BY_ID[s.star]?.cls ?? ''})`],
       ['Stardust earned', fmtNum(s.totalStardust)],
       ['Star perk levels', fmtNum(Object.values(s.perks).reduce((a, b) => a + b, 0))],
     ],

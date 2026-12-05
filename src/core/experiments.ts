@@ -1,3 +1,4 @@
+import { featureOpen } from '../data/ladder';
 /**
  * Experiments: sandbox runs with handicaps. Starting one sets the main star
  * aside (it keeps burning in the background) and plays a fresh run under the
@@ -168,7 +169,7 @@ export function experimentOpen(s: GameState, id: string): boolean {
 }
 
 export function labsOpen(s: GameState): boolean {
-  return s.collapses > 0;
+  return featureOpen(s, 'experiments');
 }
 
 function clone<T>(x: T): T {
@@ -190,6 +191,7 @@ function sandbox(main: GameState, kind: LabRun['kind'], id: string): GameState {
   s.data = 0;
   s.buffs = [];
   s.combo = 0;
+  s.orbit = 0;
   s.time = 0;
   s.hoyleAt = 0;
   s.hoylePending = 0;

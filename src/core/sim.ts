@@ -7,6 +7,7 @@ import {
   type ColliderStats,
 } from './rules';
 import { rand, type GameState } from './state';
+import { driftOrbit } from './steering';
 
 export type SimEvent =
   | { k: 'discovery'; sym: string; quarks: number }
@@ -191,6 +192,7 @@ export function tick(s: GameState, dt: number, opts: TickOpts = {}): TickResult 
 
   s.time += dt;
   s.totalTime += dt;
+  driftOrbit(s, dt);
   s.buffs = s.buffs.filter((b) => b.until > s.time);
 
   // discoveries

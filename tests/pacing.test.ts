@@ -5,7 +5,7 @@ import { simulate } from '../tools/bot';
 // Bands are wide on purpose: this guards against balance regressions, not exact times.
 describe('pacing (idle bot)', () => {
   it('hits the vertical-slice milestones', () => {
-    const r = simulate({ hours: 2.6, collapseAfter: 2 * 3600 });
+    const r = simulate({ hours: 2.85, collapseAfter: 2 * 3600 }); // long enough to see the 45-minute band below
     const min = 60;
     expect(r.found.He).toBeGreaterThan(1.5 * min);
     expect(r.found.He).toBeLessThan(8 * min);
