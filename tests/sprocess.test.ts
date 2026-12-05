@@ -4,7 +4,7 @@ import { computeMods, DISCOVERIES, nextDiscovery } from '../src/core/rules';
 import { migrate } from '../src/core/save';
 import { tick } from '../src/core/sim';
 import {
-  aimStation, aimTau, chartedCells, hotHeat, hotMult, nextStation, sealHot, sprocess, sproOpen, DISCOVERY_AT,
+  aimStation, aimTau, chartedCells, hotHeat, hotMult, nextStation, sealHot, sprocess, sproOpen, DISCOVERY_AT, S_GROW,
 } from '../src/core/sprocess';
 import { newGame, type GameState } from '../src/core/state';
 import { featureOpen, nextRung, rungsAt } from '../src/data/ladder';
@@ -82,11 +82,24 @@ describe('the s-process chain', () => {
     s.channels.n13c = 1;
     expect(nextDiscovery(s)?.sym).toBe('Cu');
     s.made.Cu = DISCOVERY_AT.Cu;
+    s.made.Po = 1e30; // overshoot past the frontier doesn't count until the chain gets there
     tick(s, 0.1);
     expect(s.discovered).toContain('Cu');
+    expect(s.discovered).not.toContain('Po');
     expect(nextDiscovery(s)?.sym).toBe('Zn');
     expect(DISCOVERIES.at(-1)?.sym).toBe('Po');
     expect(chartedCells(s)).toBeGreaterThan(0);
+  });
+
+  it('bars climb steeply to yttrium, then cost a gently rising neutron exposure each', () => {
+    const zs = [...STATIONS.filter((st) => st.z > 28).map((st) => st.sym), 'Po'];
+    for (let i = 1; zs[i] !== 'Y'; i++) expect(DISCOVERY_AT[zs[i]]).toBeGreaterThan(DISCOVERY_AT[zs[i - 1]]);
+    const cost = (sym: string) => DISCOVERY_AT[sym] * aimTau(sym === 'Po' ? STATIONS.length - 1 : STATION_INDEX[sym]);
+    // past the knee each element costs a little more exposure than the one before (bar the lead neck)
+    expect(cost('Nb') / cost('Zr')).toBeGreaterThan(S_GROW * 0.93);
+    expect(cost('Nb') / cost('Zr')).toBeLessThan(S_GROW * 1.07);
+    expect(cost('Pb') / cost('Zr')).toBeGreaterThan(5);
+    expect(DISCOVERY_AT.Bi).toBeLessThan(DISCOVERY_AT.Pb);
   });
 });
 

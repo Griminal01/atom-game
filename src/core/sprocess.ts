@@ -102,6 +102,7 @@ export function sprocess(s: GameState, dt: number, m: Mods, eMult: number, share
   const sp = s.spro;
   const N = Math.max(0, s.stocks.n);
   s.stocks.n = 0; // free neutrons don't keep
+  front = nextStation(s);
   const nn = neutronDensity(share22, m);
   const res: SProStep = { n: N, used: 0, feed: 0, nn, heat: 0 };
   const L = STATIONS.length;
@@ -139,7 +140,7 @@ export function sprocess(s: GameState, dt: number, m: Mods, eMult: number, share
           arrive(s, i + 1, cap);
         }
         sp.w[i] += ex - cap;
-        if (st.sym === 'Bi') s.made.Po = (s.made.Po ?? 0) + (ex - cap);
+        if (st.sym === 'Bi' && front < 0) s.made.Po = (s.made.Po ?? 0) + (ex - cap);
       } else {
         arrive(s, i + 1, ex);
       }
@@ -165,9 +166,15 @@ export function sprocess(s: GameState, dt: number, m: Mods, eMult: number, share
   return res;
 }
 
+/** First undiscovered station this step (-1 once all are): nuclei past it aren't counted yet. */
+let front = -1;
+
 function arrive(s: GameState, i: number, n: number): void {
   if (n <= 0 || i >= STATIONS.length) return;
   s.spro.x[i] += n;
+  // only the frontier and behind it count: an element's bar fills once the chain is there, so a
+  // big overshoot can't pre-fill everything past it
+  if (front >= 0 && i > front) return;
   const sym = STATIONS[i].sym;
   s.made[sym] = (s.made[sym] ?? 0) + n;
 }
@@ -240,16 +247,34 @@ export function chartMult(s: GameState): number {
 
 // ---------- discoveries and the collapse ----------
 
-/**
- * Atoms needed to discover each element past iron. Rises with Z, so the heavier
- * elements need a bigger, longer exposure.
- */
+/** Atoms needed to discover each element past iron (lifetime, so every star's exposure adds up). */
+export const S_KNEE_Z = 39;
+/** Neutrons to capture, aimed at zirconium, to find it; each later element costs S_GROW times more. */
+export const S_COST0 = 8e18;
+export const S_GROW = 1.12;
+/** Behind the doubly magic ²⁰⁸Pb neck only a trickle leaks through, so bismuth and polonium ask for less. */
+const S_NECK: Record<string, number> = { Bi: 0.5, Po: 0.3 };
+/** Neutron cost of finding element z with the exposure aimed at it (past yttrium). */
+export function sCost(z: number, sym: string): number {
+  return S_COST0 * Math.pow(S_GROW, z - (S_KNEE_Z + 1)) * (S_NECK[sym] ?? 1);
+}
+const round2 = (x: number) => Number(x.toPrecision(2));
+/** Atoms at the knee: what yttrium's neutron cost buys at its own aim. */
+export const S_KNEE_AT = round2(S_COST0 / S_GROW / aimTau(STATION_INDEX.Y));
 export const DISCOVERY_AT: Record<string, number> = {};
-for (const st of STATIONS) if (st.z > 28) DISCOVERY_AT[st.sym] = sDiscoveryAt(st.z);
-DISCOVERY_AT.Po = sDiscoveryAt(84);
+for (const st of STATIONS) if (st.z > 28) DISCOVERY_AT[st.sym] = sDiscoveryAt(st.z, st.sym);
+DISCOVERY_AT.Po = sDiscoveryAt(84, 'Po');
 
-export function sDiscoveryAt(z: number): number {
-  return 1e11 * Math.pow(10, (z - 29) * 0.16);
+/**
+ * Atoms an element past iron needs. Up to yttrium the bar climbs steeply, about as far as the
+ * first star's neutrons reach. Past it each bar is a neutron cost (growing gently) shared over the
+ * captures each seed needs, so the deep elements ask for fewer atoms but just as much exposure,
+ * like the Sun's own s-process abundances falling away beyond each magic peak.
+ */
+export function sDiscoveryAt(z: number, sym: string): number {
+  if (z <= S_KNEE_Z) return round2(1e11 * Math.pow(S_KNEE_AT / 1e11, (z - 29) / (S_KNEE_Z - 29)));
+  const i = sym === 'Po' ? STATIONS.length - 1 : STATION_INDEX[sym];
+  return round2(sCost(z, sym) / aimTau(i));
 }
 
 /** At a collapse: the iron core joins the seed pool for the next star; the s-process zone empties. */

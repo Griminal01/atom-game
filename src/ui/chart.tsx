@@ -12,7 +12,7 @@ import { game } from '../game';
 import { LockedTeaser } from './star';
 
 // chart frame: N across, Z up
-const N0 = 27, N1 = 129, Z0 = 24.5, Z1 = 85.5;
+const N0 = 25, N1 = 129, Z0 = 24.5, Z1 = 85.5;
 const W = N1 - N0, H = Z1 - Z0;
 const yOf = (z: number) => Z1 - z;
 const MAGIC_N = [50, 82, 126];
@@ -94,7 +94,7 @@ export function ChartPanel() {
           {Array.from({ length: 10 }, (_, i) => 30 + i * 10).map((n) => <line key={`gn${n}`} x1={n} y1={0} x2={n} y2={H} class="ng" />)}
           {Array.from({ length: 6 }, (_, i) => 30 + i * 10).map((z) => <line key={`gz${z}`} x1={N0} y1={yOf(z)} x2={N1} y2={yOf(z)} class="ng" />)}
           <polyline points={VALLEY} class="valley" />
-          {MAGIC_N.map((n) => <g key={`mn${n}`}><line x1={n} y1={0} x2={n} y2={H} class="magic" /><text x={n + 0.6} y={H - 1.2} class="ml">N={n}</text></g>)}
+          {MAGIC_N.map((n) => <g key={`mn${n}`}><line x1={n} y1={0} x2={n} y2={H} class="magic" /><text x={n > N1 - 8 ? n - 0.6 : n + 0.6} y={H - 1.2} class="ml" text-anchor={n > N1 - 8 ? 'end' : 'start'}>N={n}</text></g>)}
           {MAGIC_Z.map((z) => <g key={`mz${z}`}><line x1={N0} y1={yOf(z)} x2={N1} y2={yOf(z)} class="magic" /><text x={N0 + 1} y={yOf(z) - 0.6} class="ml">Z={z}</text></g>)}
           <polyline points={PATH_STR} class="spath" />
           {lit >= 0 && <polyline points={PATH.slice(0, PATH_END[lit]).map(([x, y]) => `${x},${y}`).join(' ')} class="spath lit" />}
@@ -107,7 +107,7 @@ export function ChartPanel() {
             <text key={`l${st.sym}`} x={st.a - st.z - 1.2} y={yOf(st.z) + 0.7} class={`sl ${s.discovered.includes(st.sym) ? 'on' : ''}`} text-anchor="end">{st.sym}</text>
           ))}
           <circle cx={STATIONS[aim].a + STATIONS[aim].k - STATIONS[aim].z} cy={yOf(STATIONS[aim].z)} r={1.6} class="aim" />
-          <text x={N1 - 1} y={H - 1.2} class="ax" text-anchor="end">N →</text>
+          <text x={66} y={H - 1.2} class="ax" text-anchor="middle">neutrons N →</text>
           <text x={N0 + 1} y={2.4} class="ax">Z ↑</text>
         </svg>
       </div>

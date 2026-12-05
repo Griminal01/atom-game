@@ -205,7 +205,7 @@ function ChannelCard({ def, nudge, advise }: { def: ChannelDef; nudge?: boolean;
   const outIso = (Object.keys(def.outputs)[0] as Iso | undefined) ?? 'p';
   const oi = ISOTOPES[outIso];
   const barrier = barrierOf(def.id, m);
-  const blocked = def.id !== 'source' && lvl > 0 && c.beam < barrier;
+  const blocked = def.id !== 'source' && !def.stellar && lvl > 0 && c.beam < barrier;
   const rx = game.rate.reactions[def.id] ?? 0;
   const ePerS = rx * def.q * 1e6 * m.energy * discoveryMult(s);
   const util = game.rate.util[def.id];
@@ -232,7 +232,7 @@ function ChannelCard({ def, nudge, advise }: { def: ChannelDef; nudge?: boolean;
   const mainStat = def.id === 'source'
     ? (lvl === 0 ? 'Idle income: fires bunches for you' : `Beam ${fmtCurrent(beamCurrent(s, m))}`)
     : s.channels.source === 0 && lvl > 0 ? `≈ +${fmtEnergy(perTap)} per tap`
-    : lvl === 0 ? `Q ${def.q >= 0 ? '+' : '−'}${fmtMeV(Math.abs(def.q))} · beam ≥ ${barrier.toFixed(2)} MeV`
+    : lvl === 0 ? `Q ${def.q >= 0 ? '+' : '−'}${fmtMeV(Math.abs(def.q))} · ${def.stellar ? 'burns in the star' : `beam ≥ ${barrier.toFixed(2)} MeV`}`
     : `${ePerS >= 0 ? '+' : '−'}${fmtEnergy(Math.abs(ePerS))}/s`;
 
   if (compact) {
@@ -282,7 +282,7 @@ function ChannelCard({ def, nudge, advise }: { def: ChannelDef; nudge?: boolean;
         ) : s.channels.source === 0 && lvl > 0 ? (
           <div class="stat"><span>≈ +{fmtEnergy(perTap)} per tap</span><span class="m">no beam yet</span></div>
         ) : lvl === 0 ? (
-          <div class="stat"><span class="m">Q {def.q >= 0 ? '+' : '−'}{fmtMeV(Math.abs(def.q))} each</span><span class="m">beam ≥ {barrier.toFixed(2)} MeV</span></div>
+          <div class="stat"><span class="m">Q {def.q >= 0 ? '+' : '−'}{fmtMeV(Math.abs(def.q))} each</span><span class="m">{def.stellar ? 'burns in the star, no beam needed' : `beam ≥ ${barrier.toFixed(2)} MeV`}</span></div>
         ) : (
           <div class="stat">
             <span>{ePerS >= 0 ? '+' : '−'}{fmtEnergy(Math.abs(ePerS))}/s</span>

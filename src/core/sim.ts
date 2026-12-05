@@ -208,13 +208,14 @@ export function tick(s: GameState, dt: number, opts: TickOpts = {}): TickResult 
   // discoveries
   for (const d of DISCOVERIES) {
     if (s.discovered.includes(d.sym)) continue;
+    if (d.after && !s.discovered.includes(d.after)) continue;
     if ((s.made[d.sym] ?? 0) >= d.threshold) {
       s.discovered.push(d.sym);
       s.quarks += d.quarks;
       out.events.push({ k: 'discovery', sym: d.sym, quarks: d.quarks });
-      // carbon burning needs more beam than one ring gives: the Synchrotron comes online
       // Phase 3's Star Ladder rungs count from the collapse that first found iron
       if (d.sym === 'Fe' && s.ironAt < 0 && !s.lab) s.ironAt = s.collapses;
+      // carbon burning needs more beam than one ring gives: the Synchrotron comes online
       if (d.sym === RING2_AT && s.rings < 2) {
         s.rings = 2;
         out.events.push({ k: 'ring', n: 2 });

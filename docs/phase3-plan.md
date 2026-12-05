@@ -82,6 +82,18 @@ original plan.
   abundance chart grows the three real s-process peaks without any scripting.
 - **Termination:** Bi-209 + n → Bi-210 → Po-210, which α-decays back to Pb-206. This is the
   real Pb–Bi cycle, and it is where Po is discovered.
+- **Discovery thresholds (as built):**
+  - Atoms made are lifetime counts, so every star's exposure adds to the same bars.
+  - Elements are found strictly in chain order (`after` on each s-discovery). Nuclei that
+    overshoot the frontier pre-fill the bars behind it, but nothing counts until the frontier
+    arrives.
+  - Cu → Y climbs geometrically from 1e11 to 3e17. That is about as far as the first star's
+    neutrons reach, since one full run captures roughly 4e19 neutrons.
+  - Zr → Po come from a table (`S_AT`) fitted by `tools/scratch/fit.ts`. The fit targets a
+    steady exposure that finds one element per ~2.6e19 captured neutrons.
+    - The table peaks at Ba (N = 82) and drops behind each magic neck.
+    - Bi and Po need about a tenth of Pb's count, because only a trickle leaks past ²⁰⁸Pb.
+    - This mirrors the Sun's own s-process abundance curve.
 
 ### 4. Aim (the one big control)
 

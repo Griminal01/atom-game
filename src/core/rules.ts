@@ -23,6 +23,8 @@ export interface DiscoveryDef {
   hint: string;
   /** channels that make it; the goal is only offered once one of them is unlocked */
   via?: ChannelId[];
+  /** found only after this one: the s-process frontier climbs the Chart element by element */
+  after?: string;
 }
 
 const S_VIA: ChannelId[] = ['n13c', 'n22ne'];
@@ -73,10 +75,11 @@ export const DISCOVERIES: DiscoveryDef[] = [
   { sym: 'Co', threshold: 60, quarks: 15, hint: 'Wait: nickel-56 decays to cobalt-56 (half-life 6 days)', via: ['cralpha'] },
   { sym: 'Fe', threshold: 150, quarks: 25, hint: 'Wait: cobalt-56 decays to iron-56 (half-life 77 days)', via: ['cralpha'] },
   // Phase 3: the s-process, element by element up the Chart of Nuclides
-  ...STATIONS.filter((st) => st.z > 28).map((st): DiscoveryDef => ({
+  ...STATIONS.filter((st) => st.z > 28).map((st, i, a): DiscoveryDef => ({
     sym: st.sym, threshold: DISCOVERY_AT[st.sym], quarks: S_QUARKS(st.z), hint: S_HINTS[st.sym] ?? `Neutron capture: aim the exposure at ${ELEMENT_BY_SYM[st.sym].name.toLowerCase()} on the Chart`, via: S_VIA,
+    after: i > 0 ? a[i - 1].sym : 'Fe',
   })),
-  { sym: 'Po', threshold: DISCOVERY_AT.Po, quarks: 60, hint: S_HINTS.Po, via: S_VIA },
+  { sym: 'Po', threshold: DISCOVERY_AT.Po, quarks: 60, hint: S_HINTS.Po, via: S_VIA, after: 'Bi' },
 ];
 
 export function nextDiscovery(s: GameState): DiscoveryDef | null {
@@ -293,6 +296,7 @@ export function channelCapacity(s: GameState, id: ChannelId, m: Mods, c: Collide
   if (lvl <= 0 || !channelUnlocked(s, id, m)) return 0;
   const def = CHANNEL_BY_ID[id];
   if (id === 'source') return beamCurrent(s, m);
+  if (def.stellar) return def.baseRate * lvl * milestoneMult(lvl) * m.channel[id];
   let rate = def.baseRate * lvl * milestoneMult(lvl) * m.allRate * m.channel[id];
   if (def.pfed) rate *= beamCurrent(s, m, manual);
   {

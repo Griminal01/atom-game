@@ -49,6 +49,11 @@ export interface ChannelDef {
   color: number;
   /** fed directly by the proton beam: rate scales with Ion Source current */
   pfed?: boolean;
+  /**
+   * a star's own neutron source, not a collider channel: its rate is set by its level and the
+   * s-process upgrades alone, so the neutron supply grows steadily rather than with every beam boost
+   */
+  stellar?: boolean;
   /** side branch: feeds on a minor isotope, so it may only take a small share of a contested input */
   side?: boolean;
   /** which stage of nucleosynthesis this belongs to; the Reactor groups by era */
@@ -243,15 +248,15 @@ export const CHANNELS: ChannelDef[] = [
   // Phase 3: neutron sources. Their neutrons are captured on the Chart of Nuclides (core/sprocess).
   {
     id: 'n13c', era: 'sprocess', name: '¹³C Pocket', eq: '¹²C + p → ¹³C;  ¹³C + α → ¹⁶O + n',
-    inputs: { c12: 1, he4: 1 }, outputs: { n: 1, o16: 1 }, q: 2.216, barrier: coulombBarrier(6, 13, 2, 4),
-    baseRate: 0.2, baseCost: 1e38, growth: 1.22, unlock: 'sprocess', unlockText: 'Star Ladder: Neutron Capture',
+    inputs: { c12: 1, he4: 1 }, outputs: { n: 1, o16: 1 }, q: 2.216, barrier: coulombBarrier(6, 13, 2, 4), stellar: true,
+    baseRate: 2e10, baseCost: 1e38, growth: 1.22, unlock: 'sprocess', unlockText: 'Star Ladder: Neutron Capture',
     fact: 'In red giants a thin layer of protons mixes into the carbon-rich shell and makes carbon-13. Its alpha captures release a slow, steady drizzle of neutrons: the main s-process, which makes half of all elements beyond iron.',
     color: 0x9aa8ff,
   },
   {
     id: 'n22ne', era: 'sprocess', name: '²²Ne Burner', eq: '¹⁴N + 2α → ²²Ne;  ²²Ne + α → ²⁵Mg + n',
-    inputs: { n14: 1, he4: 3 }, outputs: { n: 1, mg24: 1 }, q: -0.478, barrier: coulombBarrier(10, 22, 2, 4),
-    baseRate: 0.12, baseCost: 3e41, growth: 1.22, unlock: 'Zn', unlockText: 'Discover zinc',
+    inputs: { n14: 1, he4: 3 }, outputs: { n: 1, mg24: 1 }, q: -0.478, barrier: coulombBarrier(10, 22, 2, 4), stellar: true,
+    baseRate: 1.2e10, baseCost: 3e41, growth: 1.22, unlock: 'Zn', unlockText: 'Discover zinc',
     fact: 'Needs 300 million kelvin: it fires in the helium flashes of giant stars and in the cores of massive ones. It costs energy, but the dense burst of neutrons it releases pushes nuclei past the branch points instead of waiting for them to decay.',
     color: 0x6fd6ff,
   },

@@ -189,6 +189,8 @@ export function simulate(opts: { from?: GameState; active?: boolean; lock?: bool
   let lastReport = 0;
   const snapshots: Record<number, GameState> = {};
   let lastFind = 0;
+  let sMark = { sym: '', f: 0 };
+  let capAt = s.stats.captures;
   const runs: { t: number; gain: number; len: number; reached: string }[] = [];
   for (let t = 0; t < T; t += 1) {
     if (opts.snapshotAt?.includes(t)) snapshots[t] = structuredClone(s);
@@ -220,15 +222,23 @@ export function simulate(opts: { from?: GameState; active?: boolean; lock?: bool
       const m = computeMods(s); const c = colliderStats(s, m);
       log.push(`TRACE ${fmtTime(t).padStart(8)} run ${fmtTime(s.time)} inc ${rate.toExponential(1)} pp ${s.channels.pp} src ${s.channels.source} beam ${c.beam.toExponential(1)} boost ${c.boost.toFixed(1)} lumi ${c.lumi.toExponential(1)} allRate ${m.allRate.toExponential(1)} energyM ${m.energy.toExponential(1)} res ${s.research.length} ref ${JSON.stringify(s.refine)} papers ${s.papers}`);
     }
+    // in the s-process era progress shows as the next element's bar filling: a player waits while it still moves
+    if (opts.multi && sproOpen(s) && t % 600 === 0) {
+      const d = nextDiscovery(s);
+      const f = d ? (s.made[d.sym] ?? 0) / d.threshold : 0;
+      if (d && d.sym === sMark.sym && f - sMark.f > 0.02) lastFind = Math.max(lastFind, t - 10 * 60);
+      sMark = { sym: d?.sym ?? '', f };
+    }
     if (opts.multi && canCollapse(s) && t % 30 === 0) {
       const runT = s.time;
       const g = stardustGain(s);
       // a player collapses once progress stalls and the gain is a real step up
-      if (s.collapses < MAX_COLLAPSES && runT > 30 * 60 && t - lastFind > 20 * 60 && (g >= Math.max(5, s.totalStardust * 0.6) || (runT > 4 * 3600 && g >= s.totalStardust * 0.25))) {
+      if (s.collapses < MAX_COLLAPSES && runT > 30 * 60 && t - lastFind > 20 * 60 && (g >= Math.max(5, s.totalStardust * 0.6) || (runT > (sproOpen(s) ? 7 : 4) * 3600 && g >= s.totalStardust * 0.25)) || (sproOpen(s) && runT > 12 * 3600 && g >= s.totalStardust * 0.25)) {
         const got = collapse(s);
         collapseInfo ??= { t, gain: got };
         runs.push({ t, gain: got, len: runT, reached: s.discovered[s.discovered.length - 1] });
-        say(log, `${fmtTime(t).padStart(8)}  COLLAPSE #${s.collapses} after ${fmtTime(runT)} +${got} stardust (total ${s.totalStardust}) last found ${s.discovered[s.discovered.length - 1]}`);
+        say(log, `${fmtTime(t).padStart(8)}  COLLAPSE #${s.collapses} after ${fmtTime(runT)} +${got} stardust (total ${s.totalStardust}) last found ${s.discovered[s.discovered.length - 1]}${sproOpen(s) ? ` captures ${(s.stats.captures - capAt).toExponential(1)}` : ''}`);
+        capAt = s.stats.captures;
         spendStardust(s);
       }
     }
