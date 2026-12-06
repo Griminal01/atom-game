@@ -9,7 +9,7 @@ import * as A from './core/actions';
 import { fmtEnergy, fmtNum, setNotation } from './core/format';
 import { COMP_BY_ID } from './data/components';
 import {
-  canCollapse, channelUnlocked, stardustGain, colliderStats, computeMods, nextDiscovery, nextMilestone, placeCost, upgradeCost,
+  canCollapse, channelUnlocked, stardustGain, colliderStats, computeMods, nextDiscovery, placeCost, upgradeCost,
   MILESTONE_EVERY,
 } from './core/rules';
 import { applyOffline, type OfflineReport } from './core/save';
@@ -504,7 +504,6 @@ class Game {
       synth.milestone();
       haptic.milestone();
       this.renderer.burstFx(CHANNEL_BY_ID[id].color);
-      this.toast(`${CHANNEL_BY_ID[id].name} ×2!`, `Level ${nextMilestone(before) } milestone reached`, '#ffd43b');
     }
     if (before === 0) this.renderer.burstFx(CHANNEL_BY_ID[id].color);
     this.bump();
