@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { levelScientist, recruitScientist } from '../src/core/actions';
+import { levelScientist, recruitScientist, scientistAvailable } from '../src/core/actions';
+import { featureOpen } from '../src/data/ladder';
 import { adviseBuys, buyByAdvice, cachedAdvice, pickBuy, planBuys, type Advice } from '../src/core/advisor';
 import { automate, levelReactions } from '../src/core/auto';
 import { channelCost, computeMods } from '../src/core/rules';
@@ -33,6 +34,14 @@ describe('Stanisław Ulam', () => {
     for (let k = 0; k < 4; k++) expect(levelScientist(s, 'ulam')).toBe(true);
     expect(levelScientist(s, 'ulam')).toBe(false);
     expect(computeMods(s).advisor).toBe(5);
+  });
+
+  it('recruiting him in the first run does not open the Collaboration early', () => {
+    const s = newGame(0);
+    s.quarks = 5;
+    expect(recruitScientist(s, 'ulam')).toBe(true);
+    expect(featureOpen(s, 'scientists')).toBe(false);
+    expect(scientistAvailable(s, 'adams')).toBe(false);
   });
 
   it('picks the shortest payback for income, the most element per eV when chasing', () => {

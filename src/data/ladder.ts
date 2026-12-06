@@ -44,7 +44,8 @@ export const LADDER: Rung[] = [
   {
     feature: 'scientists', at: 2, name: 'The Collaboration', where: 'Lab › Scientists',
     blurb: 'Six more physicists will join Bethe and Hoyle as you discover their elements. They stay through every collapse.',
-    used: (s) => Object.entries(s.scientists).some(([id, l]) => l > 0 && id !== 'bethe' && id !== 'hoyle'),
+    // a save from before the ladder that already has a later scientist keeps them (Bethe, Hoyle and Ulam join from the start)
+    used: (s) => Object.entries(s.scientists).some(([id, l]) => l > 0 && !['bethe', 'hoyle', 'ulam'].includes(id)),
   },
   {
     feature: 'steering', at: 3, name: 'Beam Steering', where: 'Collider',
