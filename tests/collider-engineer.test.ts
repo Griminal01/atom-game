@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { collapse, levelScientist, placeComponent, recruitScientist, upgradeAll, upgradeComponent } from '../src/core/actions';
-import { adviseParts } from '../src/core/advisor';
+import { adviseParts, runRate, sandbox } from '../src/core/advisor';
 import { step } from '../src/core/auto';
 import { applySuggestion, optimise, rebuildPlan, rebuildStep, recordBlueprint, setRebuild, survey } from '../src/core/engineer';
 import { colliderStats, computeMods, placeCost, placeCostAt, placeMaxLevel, upgradeCost } from '../src/core/rules';
@@ -154,6 +154,38 @@ describe('John Adams, the engineer', () => {
     expect(s.energy).toBe(e);
     // nothing left worth doing
     expect(survey(s)).toBeNull();
+  });
+
+  it('finds the best swap a full search over every pair finds', () => {
+    const s = newGame(0);
+    s.energy = 1e40;
+    s.rings = 2;
+    s.channels.pp = 30;
+    s.channels.source = 5;
+    // a player's two-ring layout (Booster then Synchrotron, from the top), where a quick
+    // shortlist by beam once hid the best swap
+    const T = { d: 'detector', c: 'cryo', D: 'dipole', q: 'quad', r: 'rf' } as const;
+    const ring = [...'dcDqDrrrDqDc'].map((k) => ({ t: T[k as keyof typeof T], l: 150, q: 0 }));
+    const lv = [210, 210, 140, 220, 140, 220, 220, 210, 210, 210, 220, 220, 140, 220, 140, 210];
+    const synch = [...'dDqDqDrrrrrDqDqD'].map((k, n) => ({ t: T[k as keyof typeof T], l: lv[n], q: 0 }));
+    s.slots = [...ring, ...synch];
+    const m = computeMods(s);
+    const c0 = colliderStats(s, m);
+    const rate = (x: GameState) => ({ e: runRate(sandbox(x), undefined).e, d: colliderStats(x, m).dataRate });
+    const b0 = rate(s);
+    let best = 0;
+    for (let i = 0; i < 28; i++) for (let j = i + 1; j < 28; j++) {
+      const a = s.slots[i], b = s.slots[j];
+      if (!a && !b) continue;
+      const x = sandbox(s); x.slots[i] = b; x.slots[j] = a;
+      const c = colliderStats(x, m);
+      if (c.ratio > 1 && c.ratio > c0.ratio) continue;
+      const r = rate(x);
+      best = Math.max(best, Math.log(r.e / b0.e) + 0.5 * Math.log(r.d / b0.d));
+    }
+    const g = survey(s)!;
+    expect(best).toBeGreaterThan(0.005);
+    expect(g.score).toBeCloseTo(best, 6);
   });
 
   it('a stale suggestion is refused', () => {

@@ -141,15 +141,20 @@ const score = (a: Rates, b: Rates) =>
 
 /**
  * The single move or swap of two slots that most improves the ring: energy counts
- * fully, Data half. Cheap collider maths narrows the field, then the best few are run
- * through the reactor briefly, as the Reactor advisor does. Moves are free, so a
- * suggestion costs nothing to apply.
+ * fully, Data half. The reactor only feels the ring through its beam and its
+ * luminosity (after heat), so every swap is grouped by the pair it gives; each
+ * distinct pair is run through the reactor briefly, as the Reactor advisor does.
+ * Swaps that would push the ring into overheating are left out (quench risk).
+ * Moves are free, so a suggestion costs nothing to apply.
  */
 export function survey(s: GameState): Suggestion | null {
   const m = computeMods(s);
   const c0 = colliderStats(s, m);
   const k0 = { beam: c0.beam, lumi: c0.lumi * c0.eff, d: c0.dataRate };
-  const cands: { i: number; j: number; hint: number }[] = [];
+  const up = (x: number, y: number) => x > y * (1 + 1e-6);
+  const key = (x: number) => x.toPrecision(9);
+  // energy for each distinct (beam, lumi) a swap gives, measured once
+  const groups = new Map<string, { beam: number; lumi: number; swaps: { i: number; j: number; d: number }[] }>();
   const n = s.slots.length;
   for (let i = 0; i < n; i++) {
     if (!open(s, i)) continue;
@@ -161,28 +166,40 @@ export function survey(s: GameState): Suggestion | null {
       s.slots[i] = b; s.slots[j] = a;
       const c = colliderStats(s, m);
       s.slots[i] = a; s.slots[j] = b;
+      if (c.ratio > 1 && c.ratio > c0.ratio) continue;
       const k = { beam: c.beam, lumi: c.lumi * c.eff, d: c.dataRate };
       // nothing the reactor or the lab feels got better: skip
-      const up = (x: number, y: number) => x > y * (1 + 1e-4);
       if (!up(k.beam, k0.beam) && !up(k.lumi, k0.lumi) && !up(k.d, k0.d)) continue;
-      const hint = Math.log((k.beam + 1e-30) / (k0.beam + 1e-30)) + Math.log((k.lumi + 1e-30) / (k0.lumi + 1e-30)) + 0.5 * Math.log((k.d + 1e-30) / (k0.d + 1e-30));
-      cands.push({ i, j, hint });
+      const g = `${key(k.beam)}|${key(k.lumi)}`;
+      const e = groups.get(g) ?? { beam: k.beam, lumi: k.lumi, swaps: [] };
+      e.swaps.push({ i, j, d: k.d });
+      groups.set(g, e);
     }
   }
-  if (!cands.length) return null;
-  cands.sort((x, y) => y.hint - x.hint);
+  if (!groups.size) return null;
   const base = rates(s);
   let best: Suggestion | null = null;
-  for (const { i, j } of cands.slice(0, 10)) {
-    const sb = sandbox(s);
-    const a = sb.slots[i], b = sb.slots[j];
-    sb.slots[i] = b; sb.slots[j] = a;
-    const r = rates(sb);
-    const sc = score(base, r);
-    if (sc > SURVEY_MIN && (!best || sc > best.score)) {
-      // phrase it as moving the part that exists (into the empty slot, if there is one)
-      const [from, to] = a ? [i, j] : [j, i];
-      best = { from, to, t: s.slots[from]!.t, swap: s.slots[to]?.t ?? null, e0: base.e, e1: r.e, d0: base.d, d1: r.d, score: sc };
+  // the most promising first, in case a ring with many distinct options hits the cap
+  // energy runs roughly as beam^0.1 × lumi^0.3 once both are past their knees
+  const hint = (g: { beam: number; lumi: number }) => 0.1 * Math.log((g.beam + 1e-30) / (k0.beam + 1e-30)) + 0.3 * Math.log((g.lumi + 1e-30) / (k0.lumi + 1e-30));
+  const order = [...groups.values()].sort((x, y) => hint(y) - hint(x));
+  for (const gr of order.slice(0, 120)) {
+    let e1 = base.e;
+    if (up(gr.beam, k0.beam) || up(gr.lumi, k0.lumi) || gr.beam < k0.beam || gr.lumi < k0.lumi) {
+      const sb = sandbox(s);
+      const { i, j } = gr.swaps[0];
+      const a = sb.slots[i], b = sb.slots[j];
+      sb.slots[i] = b; sb.slots[j] = a;
+      e1 = runRate(sb, undefined).e;
+    }
+    for (const { i, j, d } of gr.swaps) {
+      const sc = score(base, { e: e1, d });
+      if (sc > SURVEY_MIN && (!best || sc > best.score)) {
+        const a = s.slots[i];
+        // phrase it as moving the part that exists (into the empty slot, if there is one)
+        const [from, to] = a ? [i, j] : [j, i];
+        best = { from, to, t: s.slots[from]!.t, swap: s.slots[to]?.t ?? null, e0: base.e, e1, d0: base.d, d1: d, score: sc };
+      }
     }
   }
   return best;
