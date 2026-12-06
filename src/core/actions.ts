@@ -7,7 +7,7 @@ import { PAPER_TITLES } from '../data/refinements';
 import { RESEARCH_BY_ID } from '../data/research';
 import { SCIENTIST_BY_ID } from '../data/scientists';
 import {
-  canCollapse, channelCost, channelUnlocked, computeMods, maxAffordable, placeCost,
+  canCollapse, channelCost, perkCost, channelUnlocked, computeMods, maxAffordable, placeCost,
   paperCost, refineCost, refineMaxAffordable, refineUnlocked, researchAvailable, researchFrontier, stardustGain, upgradeCost,
 } from './rules';
 import { burst, addAtoms, type ExoticKind, type TickResult } from './sim';
@@ -116,7 +116,9 @@ export function publishPaper(s: GameState): string | null {
  * element) found the lab; everyone else arrives with the Collaboration on the Star Ladder.
  */
 export function scientistAvailable(s: GameState, id: string): boolean {
-  const u = SCIENTIST_BY_ID[id]?.unlock;
+  const sc = SCIENTIST_BY_ID[id];
+  if (sc?.unlockIf) return featureOpen(s, 'scientists') && sc.unlockIf(s.lab ? s.lab.main : s);
+  const u = sc?.unlock;
   return !u || (featureOpen(s, 'scientists') && s.discovered.includes(u));
 }
 
@@ -144,7 +146,7 @@ export function buyPerk(s: GameState, id: string): boolean {
   const l = s.perks[id] ?? 0;
   if (!p || l >= p.max || s.lab) return false;
   if (p.links.length && !p.links.some((q) => (s.perks[q] ?? 0) > 0)) return false;
-  const cost = p.cost(l);
+  const cost = perkCost(s, id, l);
   if (s.stardust < cost) return false;
   s.stardust -= cost;
   s.perks[id] = l + 1;
@@ -160,6 +162,7 @@ export function collapse(s: GameState, nextStar?: string): number {
   const gain = stardustGain(s);
   s.stardust += gain;
   s.totalStardust += gain;
+  s.dustSinceNova += gain;
   s.collapses += 1;
   const open = STARS.slice(0, starsUnlocked(s.collapses)).map((x) => x.id);
   s.star = featureOpen(s, 'starpick') && nextStar && open.includes(nextStar) ? nextStar : defaultStar(s.collapses);
@@ -182,6 +185,8 @@ export function collapse(s: GameState, nextStar?: string): number {
   s.hoylePending = 0;
   s.exoticAt = 120;
   s.orbit = 0; // a new ring starts centred
+  // Gamma-ray Burst (Remnant tree): each run opens with a burst of energy
+  if (m.grb > 1) s.buffs.push({ k: 'energy', mult: m.grb, until: 600, label: `Gamma-ray burst ×${m.grb}` });
   return gain;
 }
 

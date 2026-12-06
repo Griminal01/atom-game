@@ -262,7 +262,10 @@ function StaffView() {
               <div class="face">?</div>
               <div>
                 <div class="n">{sc.title}</div>
-                <div class="b">{featureOpen(s, 'scientists') ? `Joins when you discover ${ELEMENT_BY_SYM[sc.unlock!].name}.` : `Joins with the Collaboration (collapse ${RUNG.scientists.at}), once you discover ${ELEMENT_BY_SYM[sc.unlock!].name}.`}</div>
+                <div class="b">{(() => {
+                  const what = sc.unlockIf ? `you have ${sc.unlockText}` : `you discover ${ELEMENT_BY_SYM[sc.unlock!].name}`;
+                  return featureOpen(s, 'scientists') ? `Joins when ${what}.` : `Joins with the Collaboration (collapse ${RUNG.scientists.at}), once ${what}.`;
+                })()}</div>
               </div>
             </div>
           );

@@ -10,9 +10,11 @@ export type ChannelId = 'source' | 'pp' | 'pd' | 'he3' | 'alpha3' | 'cno' | 'cal
   | 'cc' | 'ccna' | 'nalpha' | 'nealpha' | 'mgp' | 'oo' | 'oop' | 'sialpha' | 'sp'
   | 'salpha' | 'arp' | 'aralpha' | 'cap' | 'caalpha' | 'tip' | 'tialpha' | 'crp' | 'cralpha'
   // Phase 3: neutron sources for the s-process
-  | 'n13c' | 'n22ne';
+  | 'n13c' | 'n22ne'
+  // Phase 4: fission
+  | 'oklo';
 
-export type EraId = 'beam' | 'pp' | 'helium' | 'cno' | 'cosmic' | 'carbon' | 'neon' | 'oxygen' | 'silicon' | 'sprocess';
+export type EraId = 'beam' | 'pp' | 'helium' | 'cno' | 'cosmic' | 'carbon' | 'neon' | 'oxygen' | 'silicon' | 'sprocess' | 'actinides';
 
 /** Eras in the order the player meets them. Phase 2 adds stellar burning stages here. */
 export const ERAS: { id: EraId; name: string; blurb: string }[] = [
@@ -26,6 +28,7 @@ export const ERAS: { id: EraId; name: string; blurb: string }[] = [
   { id: 'oxygen', name: 'Oxygen burning', blurb: 'Months left: the core is 2 billion K' },
   { id: 'silicon', name: 'Silicon burning', blurb: 'One day left: climbing the alpha ladder to iron' },
   { id: 'sprocess', name: 'Neutron sources', blurb: 'Free neutrons for the s-process: see the Chart' },
+  { id: 'actinides', name: 'Fission', blurb: 'Burn the r-process uranium-235' },
 ];
 
 export interface ChannelDef {
@@ -259,6 +262,14 @@ export const CHANNELS: ChannelDef[] = [
     baseRate: 1.2e10, baseCost: 3e41, growth: 1.22, unlock: 'Zn', unlockText: 'Discover zinc',
     fact: 'Needs 300 million kelvin: it fires in the helium flashes of giant stars and in the cores of massive ones. It costs energy, but the dense burst of neutrons it releases pushes nuclei past the branch points instead of waiting for them to decay.',
     color: 0x6fd6ff,
+  },
+  // Phase 4: fission
+  {
+    id: 'oklo', era: 'actinides', name: 'Oklo Pile', eq: '²³⁵U + n → 2 fragments + 2.4 n',
+    inputs: {}, outputs: { n: 2.4 }, q: 200, barrier: 0, stellar: true,
+    baseRate: 2e12, baseCost: 1e52, growth: 1.25, unlock: 'U', unlockText: 'Discover uranium',
+    fact: 'Two billion years ago, uranium-235 was 3.7% of natural uranium: enough for groundwater in Gabon to start a chain reaction. Oklo ran on and off for a few hundred thousand years. It was found in 1972 from a tiny shortfall of uranium-235 in the ore. Burns your uranium-235 stock above the reserve.',
+    color: 0xb2f25c,
   },
 ];
 

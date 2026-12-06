@@ -9,6 +9,8 @@ import {
 import { rand, type GameState } from './state';
 import { driftOrbit } from './steering';
 import { hotDecay, share22From, sprocess, type SProStep } from './sprocess';
+import { chainTick } from './chains';
+import { floodTick, type FloodResult } from './rprocess';
 
 export type SimEvent =
   | { k: 'discovery'; sym: string; quarks: number }
@@ -17,7 +19,8 @@ export type SimEvent =
   | { k: 'exotic'; kind: ExoticKind }
   | { k: 'unlock'; id: ChannelId }
   | { k: 'ring'; n: number }
-  | { k: 'achievement'; id: string };
+  | { k: 'achievement'; id: string }
+  | { k: 'freeze'; r: FloodResult };
 
 /** Discovering this element builds the second ring. */
 export const RING2_AT = 'Ne';
@@ -86,8 +89,11 @@ export function produce(s: GameState, dt: number, m: Mods, c: ColliderStats, out
       (def.side ? p.side : p.main).delete(i);
     }
     if (def.q < 0) n = Math.min(n, s.energy / (-def.q * eMult));
+    // the Oklo Pile burns the permanent uranium-235 stock, leaving the reserve alone
+    if (def.id === 'oklo') n = Math.min(n, Math.max(0, s.act.u235 - s.oklo.reserve * s.oklo.top));
     if (n <= 0) { out.util[def.id] = 0; return; }
     for (const k in def.inputs) s.stocks[k as Iso] -= def.inputs[k as Iso]! * n;
+    if (def.id === 'oklo') s.act.u235 = Math.max(0, s.act.u235 - n);
     for (const k in def.outputs) {
       const iso = k as Iso;
       const amt = def.outputs[iso]! * n;
@@ -193,6 +199,9 @@ export function tick(s: GameState, dt: number, opts: TickOpts = {}): TickResult 
     out.decay += out.spro.heat * m.decay * 1e6 * m.energy * discoveryMult(s);
   }
   hotDecay(s, dt);
+  chainTick(s, dt, m);
+  const frozen = floodTick(s, dt);
+  if (frozen) out.events.push({ k: 'freeze', r: frozen });
   decay(s, dt, m, out);
   photodisintegrate(s, dt, m, out);
 

@@ -87,7 +87,7 @@ describe('the s-process chain', () => {
     expect(s.discovered).toContain('Cu');
     expect(s.discovered).not.toContain('Po');
     expect(nextDiscovery(s)?.sym).toBe('Zn');
-    expect(DISCOVERIES.at(-1)?.sym).toBe('Po');
+    expect(DISCOVERIES.findIndex((d) => d.sym === 'Po')).toBe(DISCOVERIES.findIndex((d) => d.sym === 'Bi') + 1);
     expect(chartedCells(s)).toBeGreaterThan(0);
   });
 

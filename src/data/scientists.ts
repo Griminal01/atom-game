@@ -1,4 +1,5 @@
 import type { Mods } from '../core/mods';
+import type { GameState } from '../core/state';
 import { CHANNELS } from './channels';
 
 const STELLAR = CHANNELS.filter((c) => ['carbon', 'neon', 'oxygen'].includes(c.era)).map((c) => c.id);
@@ -15,6 +16,10 @@ export interface ScientistDef {
   recruitQuarks: number;
   /** element that must be discovered before they will join (lifetime) */
   unlock?: string;
+  /** joins on something other than an element (checked on the main run) */
+  unlockIf?: (s: GameState) => boolean;
+  /** what `unlockIf` waits for, for the locked card */
+  unlockText?: string;
   /** data cost to reach level L+1 */
   levelCost: (level: number) => number;
   perk: (level: number) => string;
@@ -110,6 +115,55 @@ export const SCIENTISTS: ScientistDef[] = [
     levelCost: (l) => 20000 * Math.pow(3, l),
     perk: (l) => `Capture ×${(1 + 0.25 * l).toFixed(2)}, poisons −${Math.round((1 - Math.pow(0.9, l)) * 100)}%, decay heat ×${(1 + 0.5 * l).toFixed(1)}`,
     apply: (m, l) => { m.capture *= 1 + 0.25 * l; m.poison *= Math.pow(0.9, l); m.decay *= 1 + 0.5 * l; },
+  },
+  // Phase 4: supernovae and the actinides
+  {
+    id: 'bell', name: 'Jocelyn Bell Burnell', years: 'b. 1943', title: 'Little Green Men',
+    bio: 'As a Cambridge PhD student in 1967 she spotted a "bit of scruff" on 100 feet of chart paper: a radio pulse every 1.34 seconds. It was the first pulsar, a spinning neutron star. The Nobel Prize went to her supervisor.',
+    color: '#74c0fc', initials: 'JB', recruitQuarks: 90, unlockIf: (s) => s.remnants.some((r) => r.k === 'ns'), unlockText: 'a neutron-star remnant',
+    levelCost: (l) => 4e4 * Math.pow(3, l),
+    perk: (l) => `Pulsar branch ×${(1 + 0.25 * l).toFixed(2)} as strong`,
+    apply: (m, l) => { m.pulsarBoost *= 1 + 0.25 * l; },
+  },
+  {
+    id: 'schwarzschild', name: 'Karl Schwarzschild', years: '1873–1916', title: 'The Radius',
+    bio: 'Found the first exact solution of Einstein\'s equations in 1915, while serving as an artillery officer on the Russian front. It describes a black hole. He died of an illness caught at the front a few months later.',
+    color: '#9775fa', initials: 'KS', recruitQuarks: 90, unlockIf: (s) => s.remnants.some((r) => r.k === 'bh'), unlockText: 'a black-hole remnant',
+    levelCost: (l) => 4e4 * Math.pow(3, l),
+    perk: (l) => `Accretion branch ×${(1 + 0.25 * l).toFixed(2)} as strong`,
+    apply: (m, l) => { m.accretionBoost *= 1 + 0.25 * l; },
+  },
+  {
+    id: 'fermi', name: 'Enrico Fermi', years: '1901–1954', title: 'Chicago Pile-1',
+    bio: 'Slowed neutrons with paraffin in Rome in 1934 and thought he had made elements 93 and 94. On 2 December 1942, under a Chicago football stand, his pile of graphite and uranium went critical: the first man-made chain reaction.',
+    color: '#ffd43b', initials: 'EF', recruitQuarks: 100, unlock: 'U',
+    levelCost: (l) => 6e4 * Math.pow(3, l),
+    perk: (l) => `Oklo Pile ×${(1 + 0.5 * l).toFixed(1)}, capture ×${(1 + 0.1 * l).toFixed(1)}`,
+    apply: (m, l) => { m.channel.oklo *= 1 + 0.5 * l; m.capture *= 1 + 0.1 * l; },
+  },
+  {
+    id: 'meitner', name: 'Lise Meitner', years: '1878–1968', title: 'Fission',
+    bio: 'Co-discovered protactinium-231 with Otto Hahn in 1917. Exiled from Berlin in 1938, she worked out with her nephew Otto Frisch, walking in the snow, that Hahn\'s uranium had split in two. Hahn alone got the Nobel Prize.',
+    color: '#ff8787', initials: 'LM', recruitQuarks: 110, unlock: 'Pa',
+    levelCost: (l) => 8e4 * Math.pow(3, l),
+    perk: (l) => `Fission Stardust ×${(1 + 0.5 * l).toFixed(1)}, Oklo Pile ×${(1 + 0.3 * l).toFixed(1)}`,
+    apply: (m, l) => { m.fission *= 1 + 0.5 * l; m.channel.oklo *= 1 + 0.3 * l; },
+  },
+  {
+    id: 'curie', name: 'Marie Curie', years: '1867–1934', title: 'Radioactivity',
+    bio: 'With Pierre Curie she found polonium and radium in 1898 by following their radioactivity through tonnes of pitchblende. The only person to win Nobel Prizes in two sciences. Her notebooks are still too radioactive to handle unshielded.',
+    color: '#63e6be', initials: 'MC', recruitQuarks: 120, unlock: 'Ra',
+    levelCost: (l) => 1e5 * Math.pow(3, l),
+    perk: (l) => `Chain ingrowth ×${(1 + 0.25 * l).toFixed(2)}, chain heat ×${(1 + 0.2 * l).toFixed(1)}`,
+    apply: (m, l) => { m.ingrowth *= 1 + 0.25 * l; m.chainHeat *= 1 + 0.2 * l; },
+  },
+  {
+    id: 'perey', name: 'Marguerite Perey', years: '1909–1975', title: 'Element 87',
+    bio: 'Hired at 19 as Marie Curie\'s lab assistant. In 1939, purifying actinium, she noticed a stray β activity: francium, the last element found in nature. She was the first woman elected to the French Academy of Sciences.',
+    color: '#e599f7', initials: 'MP', recruitQuarks: 130, unlock: 'Fr',
+    levelCost: (l) => 1.5e5 * Math.pow(3, l),
+    perk: (l) => `Chain bars count ×${(1 + 0.5 * l).toFixed(1)}`,
+    apply: (m, l) => { m.assay *= 1 + 0.5 * l; },
   },
 ];
 

@@ -5,6 +5,8 @@ import { EXPERIMENTS } from '../core/experiments';
 import { RESEARCH } from './research';
 import { ALL_CELLS } from './nuclides';
 import { chartedCells } from '../core/sprocess';
+import { equilibrium } from '../core/chains';
+import { R_ONLY } from './actinides';
 
 export type AchCat = 'elements' | 'energy' | 'reactor' | 'collider' | 'hands' | 'stars' | 'lab' | 'nuclides';
 
@@ -143,6 +145,28 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: 'hot', cat: 'nuclides', name: 'Hot Cell', desc: 'Seal an isotope into the Hot Cell', test: (s) => Object.keys(s.hot).length > 0,
     fact: 'Voyager 1 still runs on plutonium-238 decay heat, launched in 1977.' },
   { id: 'el83', cat: 'elements', name: 'Heavy Metal', desc: 'Discover every element up to bismuth', test: (s) => s.discovered.length >= 83 },
+  // Phase 4: supernovae, the r-process and decay chains
+  { id: 'nova', cat: 'stars', name: 'Core Bounce', desc: 'Go Supernova', test: (s) => s.supernovae >= 1,
+    fact: 'The iron core of a massive star collapses in under a second, from the size of the Earth to about 20 km across.' },
+  { id: 'lighthouse', cat: 'stars', name: 'Lighthouse', desc: 'Leave a neutron star behind', test: (s) => s.remnants.some((r) => r.k === 'ns'),
+    fact: 'A neutron star packs more than the Sun\'s mass into a city-sized ball. A teaspoon of it would weigh about a billion tonnes.' },
+  { id: 'horizon', cat: 'stars', name: 'Event Horizon', desc: 'Leave a black hole behind', test: (s) => s.remnants.some((r) => r.k === 'bh'),
+    fact: 'Cygnus X-1, found in 1964, was the first black hole most astronomers accepted. Stephen Hawking bet against it, and paid up in 1990.' },
+  { id: 'novas5', cat: 'stars', name: 'Remnant Field', desc: 'Go Supernova 5 times', test: (s) => s.supernovae >= 5 },
+  { id: 'cosmochron', cat: 'elements', name: 'Cosmochronometer', desc: 'Discover thorium and uranium', test: (s) => has(s, 'Th', 'U'),
+    fact: 'The thorium-to-uranium ratio in the old star CS 31082-001 dates it to about 14 billion years: a clock built from the r-process.' },
+  { id: 'rarest', cat: 'elements', name: 'Rarest of All', desc: 'Discover astatine', test: (s) => has(s, 'At'),
+    fact: 'At any moment the whole Earth crust holds well under a gram of astatine. No one has ever seen a visible amount of it.' },
+  { id: 'solar', cat: 'nuclides', name: 'Solar Pattern', desc: `Chart all ${R_ONLY.length} r-only isotopes`, test: (s) => s.rcharted.length >= R_ONLY.length,
+    fact: 'Subtract the s-process from the Sun\'s abundances and three r-process peaks remain, at mass 80, 130 and 195.' },
+  { id: 'foolsgold', cat: 'nuclides', name: 'Fool\'s Gold Redeemed', desc: 'Chart the r-process path past gold', test: (s) => s.rcharted.includes('¹⁹⁸Pt'),
+    fact: 'The s-process makes about 6% of the gold in the Solar System. The rest is r-process gold.' },
+  { id: 'secular', cat: 'nuclides', name: 'Secular Equilibrium', desc: 'Grow protactinium to within 1% of equilibrium', test: (s) => { const e = equilibrium(s, 'Pa'); return e > 0 && (s.chain.Pa ?? 0) >= 0.99 * e; },
+    fact: 'At equilibrium each daughter decays exactly as fast as it is made, so every member of a chain has the same activity.' },
+  { id: 'livepu', cat: 'nuclides', name: 'Live Plutonium', desc: 'Hold 10¹⁸ atoms of plutonium-244', test: (s) => s.act.pu244 >= 1e18,
+    fact: 'Live plutonium-244 has been found in deep-sea crust: fresh r-process matter that reached Earth in the last few million years.' },
+  { id: 'oklo', cat: 'reactor', name: 'Natural Reactor', desc: 'Run the Oklo Pile', test: (s) => (s.channels.oklo ?? 0) > 0,
+    fact: 'Oklo\'s reactors ran on and off for a few hundred thousand years: groundwater moderated them, and boiled off when they ran too hot.' },
 ];
 
 export const ACH_BY_ID: Record<string, AchievementDef> = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a]));

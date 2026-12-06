@@ -24,14 +24,29 @@ export const FOCUS_MAX = 0.4;
 /** How much of the drift even a perfect loop can take out (sensor noise, ground motion). */
 export const HOLD_BEST = 0.9;
 
-/** corrector magnet, its power supply, the beam position monitor (seconds) */
-const TAUS = [1, 0.4, 0.15];
+export type Plant = 'beam' | 'rods';
+
+interface PlantDef {
+  /** three first-order lags, seconds */
+  taus: number[];
+  /** actuator limit */
+  uMax: number;
+  /** sensor latency, seconds: what makes greedy gains ring */
+  dead: number;
+}
+
+const PLANTS: Record<Plant, PlantDef> = {
+  /** corrector magnet, its power supply, the beam position monitor */
+  beam: { taus: [1, 0.4, 0.15], uMax: 12, dead: 0.25 },
+  /**
+   * Phase 4's Control Rods: the rod drive, the delayed-neutron precursors (they set how fast a
+   * reactor's power can follow the rods at all: the reason a reactor can be controlled) and the
+   * ion chamber. The plant has no integral action, so a P-only loop always leaves an offset.
+   */
+  rods: { taus: [0.5, 1.6, 0.1], uMax: 6, dead: 0.12 },
+};
 const SIM_T = 8;
 const SIM_DT = 0.005;
-/** actuator limit: the corrector can only push so hard */
-const U_MAX = 12;
-/** the beam position monitor's readout latency, seconds: what makes greedy gains ring */
-const DEAD = 0.25;
 
 export interface StepResponse {
   /** samples of the beam position, setpoint 1, every SAMPLE_EVERY seconds */
@@ -49,7 +64,8 @@ export interface StepResponse {
 
 const SAMPLES = 160;
 
-function simulate(p: Pid): Omit<StepResponse, 'q'> {
+function simulate(p: Pid, plant: Plant = 'beam'): Omit<StepResponse, 'q'> {
+  const { taus: TAUS, uMax: U_MAX, dead: DEAD } = PLANTS[plant];
   const x = [0, 0, 0];
   let integ = 0, iae = 0, peak = 0, lastOut = 0, prevY = 0, dFilt = 0;
   const y: number[] = [];
@@ -87,17 +103,17 @@ function simulate(p: Pid): Omit<StepResponse, 'q'> {
   return { y, dt: SIM_T / SAMPLES, overshoot: Math.max(0, peak - 1), settle: lastOut, iae, stable };
 }
 
-/** IAE of the untuned loop (P = 1) and of a well-tuned one, found by search: the scale for q. */
-const IAE_POOR = 4.45;
-const IAE_GOOD = 0.97;
+/** IAE of the untuned loop (P = 1) and of a well-tuned one (found by a grid search over the slider ranges, overshoot ≤ 10%): the scale for q. */
+const IAE_SCALE: Record<Plant, [number, number]> = { beam: [4.45, 0.97], rods: [4.58, 0.69] };
 
 const cache = new Map<string, StepResponse>();
 
-export function stepResponse(p: Pid): StepResponse {
-  const key = `${p.kp.toFixed(2)}|${p.ki.toFixed(2)}|${p.kd.toFixed(2)}`;
+export function stepResponse(p: Pid, plant: Plant = 'beam'): StepResponse {
+  const key = `${plant}|${p.kp.toFixed(2)}|${p.ki.toFixed(2)}|${p.kd.toFixed(2)}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const r = simulate(p);
+  const r = simulate(p, plant);
+  const [IAE_POOR, IAE_GOOD] = IAE_SCALE[plant];
   let q = 0;
   if (r.stable) {
     // squared, so the last stretch of tuning still counts
@@ -144,11 +160,17 @@ export function steer(s: GameState, amount: number): void {
   s.orbit = Math.max(0, s.orbit - Math.max(0, amount));
 }
 
-export function setPid(s: GameState, p: Partial<Pid>): void {
+export function setPid(s: GameState, p: Partial<Pid>, plant: Plant = 'beam'): void {
+  const target = plant === 'rods' ? s.rodPid : s.pid;
   for (const k of ['kp', 'ki', 'kd'] as const) {
     const v = p[k];
     if (v === undefined || !Number.isFinite(v)) continue;
     const [lo, hi] = PID_RANGE[k];
-    s.pid[k] = Math.round(Math.max(lo, Math.min(hi, v)) * 100) / 100;
+    target[k] = Math.round(Math.max(lo, Math.min(hi, v)) * 100) / 100;
   }
+}
+
+/** 0..1, how well a loop's gains control a plant. */
+export function pidQuality(p: Pid, plant: Plant = 'beam'): number {
+  return stepResponse(p, plant).q;
 }

@@ -10,6 +10,11 @@ import { PERKS } from '../data/perks';
 import { PAPER_ENERGY, REFINEMENTS, REFINE_UNLOCK, paperCost } from '../data/refinements';
 import { RESEARCH, RESEARCH_BY_ID } from '../data/research';
 import { labMods } from './experiments';
+import { ACTINIDE_AT, ACTINIDE_HINTS, ACTINIDE_ORDER, ACTINIDE_QUARKS } from '../data/actinides';
+import { RPERKS } from '../data/remnants';
+import { chainMult } from './chains';
+import { rChartMult } from './rprocess';
+import { pidQuality } from './steering';
 import { SCIENTISTS } from '../data/scientists';
 import { baseMods, type Mods } from './mods';
 import type { GameState } from './state';
@@ -80,6 +85,10 @@ export const DISCOVERIES: DiscoveryDef[] = [
     after: i > 0 ? a[i - 1].sym : 'Fe',
   })),
   { sym: 'Po', threshold: DISCOVERY_AT.Po, quarks: 60, hint: S_HINTS.Po, via: S_VIA, after: 'Bi' },
+  // Phase 4: the r-process makes Th and U; the decay chains make the rest, in the order physics sets
+  ...ACTINIDE_ORDER.map((sym, i): DiscoveryDef => ({
+    sym, threshold: ACTINIDE_AT[sym], quarks: ACTINIDE_QUARKS[sym], hint: ACTINIDE_HINTS[sym], after: i ? ACTINIDE_ORDER[i - 1] : 'Po',
+  })),
 ];
 
 export function nextDiscovery(s: GameState): DiscoveryDef | null {
@@ -121,12 +130,20 @@ export function computeMods(s: GameState): Mods {
     const l = s.perks[p.id] ?? 0;
     if (l > 0) p.apply(m, l);
   }
+  // Phase 4: the Remnant tree (never reset), its branches strengthened by Bell Burnell and Schwarzschild
+  for (const p of RPERKS) {
+    const l = s.rperks[p.id] ?? 0;
+    if (l > 0) p.apply(m, l, p.branch === 'pulsar' ? m.pulsarBoost : p.branch === 'accretion' ? m.accretionBoost : 1);
+  }
   labMods(s, m);
   // the star's s-process character: low-mass AGB stars run the ¹³C pocket, massive ones the ²²Ne burner
   const sp = STAR_BY_ID[s.star]?.sp;
   if (sp) { m.channel.n13c *= sp.c13; m.channel.n22ne *= sp.ne22; }
-  m.energy *= chartMult(s) * hotMult(s, m);
+  m.energy *= chartMult(s) * hotMult(s, m) * chainMult(s, m) * rChartMult(s);
   m.autoAim = featureOpen(s, 'autoaim');
+  m.autoFreeze = featureOpen(s, 'freezeout');
+  // Control Rods: a well-tuned loop holds the pile closer to critical, so it can run harder
+  if (featureOpen(s, 'rods')) m.okloPower *= 1 + 2 * pidQuality(s.rodPid, 'rods');
   for (const b of s.buffs) {
     if (b.until <= s.time) continue;
     if (b.k === 'energy') m.energy *= b.mult;
@@ -296,7 +313,7 @@ export function channelCapacity(s: GameState, id: ChannelId, m: Mods, c: Collide
   if (lvl <= 0 || !channelUnlocked(s, id, m)) return 0;
   const def = CHANNEL_BY_ID[id];
   if (id === 'source') return beamCurrent(s, m);
-  if (def.stellar) return def.baseRate * lvl * milestoneMult(lvl) * m.channel[id];
+  if (def.stellar) return def.baseRate * lvl * milestoneMult(lvl) * m.channel[id] * (id === 'oklo' ? m.okloPower : 1);
   let rate = def.baseRate * lvl * milestoneMult(lvl) * m.allRate * m.channel[id];
   if (def.pfed) rate *= beamCurrent(s, m, manual);
   {
@@ -464,6 +481,12 @@ export const COLLAPSE_REQUIRES = 'O';
 
 export function canCollapse(s: GameState): boolean {
   return !s.lab && s.discovered.includes(COLLAPSE_REQUIRES) && stardustGain(s) >= 1;
+}
+
+/** Stardust for the next level of a constellation perk (Constellation Memory makes it cheaper). */
+export function perkCost(s: GameState, id: string, l = s.perks[id] ?? 0, m = computeMods(s)): number {
+  const p = PERKS.find((x) => x.id === id);
+  return p ? Math.max(1, Math.ceil(p.cost(l) * m.perkCost)) : Infinity;
 }
 
 export const ALL_CHANNEL_IDS = CHANNELS.map((c) => c.id);

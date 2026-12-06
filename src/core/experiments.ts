@@ -197,6 +197,7 @@ function sandbox(main: GameState, kind: LabRun['kind'], id: string): GameState {
   s.hoyleAt = 0;
   s.hoylePending = 0;
   s.exoticAt = 120;
+  s.flood = null;
   s.lab = { kind, id, main, quarks0: main.quarks };
   return s;
 }

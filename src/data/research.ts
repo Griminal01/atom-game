@@ -1,7 +1,7 @@
 import type { Mods } from '../core/mods';
 import type { Feature } from './ladder';
 
-export type Branch = 'magnets' | 'accel' | 'optics' | 'detect' | 'cryo' | 'theory' | 'auto' | 'neutron';
+export type Branch = 'magnets' | 'accel' | 'optics' | 'detect' | 'cryo' | 'theory' | 'auto' | 'neutron' | 'radiochem';
 
 export interface ResearchDef {
   id: string;
@@ -27,10 +27,11 @@ export const BRANCHES: { id: Branch; name: string; blurb: string }[] = [
   { id: 'theory', name: 'Nuclear Theory', blurb: 'Reaction rates and barriers' },
   { id: 'auto', name: 'Automation', blurb: 'Let the control room run itself' },
   { id: 'neutron', name: 'Neutron Physics', blurb: 'The s-process: catch neutrons up the Chart' },
+  { id: 'radiochem', name: 'Radiochemistry', blurb: 'Separate, count and burn the actinides' },
 ];
 
 export const BRANCH_COLOR: Record<Branch, string> = {
-  magnets: '#4d8bff', accel: '#ffa94d', optics: '#69db7c', detect: '#c77dff', cryo: '#66e3ff', theory: '#ffd43b', auto: '#ff8cc6', neutron: '#9aa8ff',
+  magnets: '#4d8bff', accel: '#ffa94d', optics: '#69db7c', detect: '#c77dff', cryo: '#66e3ff', theory: '#ffd43b', auto: '#ff8cc6', neutron: '#9aa8ff', radiochem: '#b2f25c',
 };
 
 export const RESEARCH: ResearchDef[] = [
@@ -205,6 +206,21 @@ export const RESEARCH: ResearchDef[] = [
     desc: 'Decay heat ×3, Hot Cell +50%. An RTG turns heat into power with thermocouples: no moving parts at all.', apply: (m) => { m.decay *= 3; m.hotCell *= 1.5; } },
   { id: 'dredge', name: 'Third Dredge-Up', branch: 'neutron', x: 2, y: 3, cost: 4e8, req: ['mixing', 'pulses'], gate: 'sprocess',
     desc: 'The next star inherits 15% more of the seed pool. Convection carries s-process matter to the surface, where winds spread it into space.', apply: (m) => { m.seedKeep += 0.15; } },
+  // ------------------------------------------------------------ radiochemistry (Phase 4)
+  { id: 'exchange', name: 'Ion Exchange', branch: 'radiochem', x: 1, y: 0, cost: 2e9, req: [], gate: 'radiochem',
+    desc: 'Decay chains grow in ×1.5 faster. Resin columns pull each element out of the mix by charge: how radium and actinium were first separated cleanly.', apply: (m) => { m.ingrowth *= 1.5; } },
+  { id: 'alphaspec', name: 'Alpha Spectroscopy', branch: 'radiochem', x: 0, y: 1, cost: 8e9, req: ['exchange'], gate: 'radiochem',
+    desc: 'Chain bars count ×2 more atoms. Every α emitter has its own line energy, so a silicon detector can tell the daughters apart.', apply: (m) => { m.assay *= 2; } },
+  { id: 'purex', name: 'PUREX', branch: 'radiochem', x: 2, y: 1, cost: 2e10, req: ['exchange'], gate: 'radiochem',
+    desc: 'Oklo Pile ×2. Solvent extraction splits uranium and plutonium from fission products: the process behind every reprocessing plant.', apply: (m) => { m.channel.oklo *= 2; } },
+  { id: 'emanation', name: 'Emanation Chamber', branch: 'radiochem', x: 0, y: 2, cost: 6e10, req: ['alphaspec'], gate: 'radiochem',
+    desc: 'Decay chains grow in ×2 faster. Radon is a gas: Rutherford called it "emanation" and simply pumped it off the thorium.', apply: (m) => { m.ingrowth *= 2; } },
+  { id: 'szilard', name: 'Szilard–Chalmers', branch: 'radiochem', x: 1, y: 2, cost: 1e11, req: ['alphaspec', 'purex'], gate: 'radiochem',
+    desc: 'Fission Stardust ×1.5. A nucleus that catches a neutron recoils out of its molecule, so the new isotope washes out chemically (Szilard and Chalmers, 1934).', apply: (m) => { m.fission *= 1.5; } },
+  { id: 'geoneutrino', name: 'Geoneutrino Detector', branch: 'radiochem', x: 2, y: 2, cost: 2e11, req: ['purex'], gate: 'radiochem',
+    desc: 'Chain heat ×2. KamLAND caught antineutrinos from uranium and thorium inside the Earth in 2005: about half of Earth\'s heat is their decay.', apply: (m) => { m.chainHeat *= 2; } },
+  { id: 'isolde', name: 'Isotope Separator', branch: 'radiochem', x: 1, y: 3, cost: 8e11, req: ['emanation', 'geoneutrino'], gate: 'radiochem',
+    desc: 'Chain bars count ×3 more atoms. An online mass separator picks single isotopes out by mass, the way CERN\'s ISOLDE has since 1967.', apply: (m) => { m.assay *= 3; } },
 ];
 
 export const RESEARCH_BY_ID = Object.fromEntries(RESEARCH.map((r) => [r.id, r]));

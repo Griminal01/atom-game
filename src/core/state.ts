@@ -4,6 +4,8 @@ import { RING_SLOTS } from '../data/components';
 import { ISO_LIST, type Iso } from '../data/isotopes';
 import { STATIONS } from '../data/nuclides';
 import type { DailyRecord, LabRun } from './experiments';
+import { freshActinides, type Actinides } from '../data/actinides';
+import type { Remnant, RemnantKind } from '../data/remnants';
 
 export interface Slot {
   t: CompType;
@@ -106,6 +108,39 @@ export interface GameState {
   hot: Record<string, number>;
   /** lifetime atoms taken down each branch point's capture route, by station symbol */
   bmade: Record<string, number>;
+  // ---------------------------------------------------------------- Phase 4: supernovae
+  supernovae: number;
+  /** Remnant Mass to spend, and earned lifetime */
+  remnantMass: number;
+  totalRemnantMass: number;
+  /** the Remnant Field: one per supernova, forever */
+  remnants: Remnant[];
+  /** Remnant tree levels (never reset) */
+  rperks: Record<string, number>;
+  /** Stardust earned since the last supernova: what the next one's Remnant Mass is made from */
+  dustSinceNova: number;
+  /** long-lived actinide parents from Neutron Floods, atoms (never reset) */
+  act: Actinides;
+  /** chain daughters present now, atoms by element */
+  chain: Record<string, number>;
+  /** r-only isotopes charted by a flood */
+  rcharted: string[];
+  /** a Neutron Flood waiting for its freeze-out (right after a supernova) */
+  flood: Flood | null;
+  /** Oklo Pile: share of the peak U-235 stock it leaves alone, and that peak */
+  oklo: { reserve: number; top: number };
+  /** Control Rods loop gains (kept forever) */
+  rodPid: { kp: number; ki: number; kd: number };
+}
+
+export interface Flood {
+  k: RemnantKind;
+  /** seconds since the bounce */
+  t: number;
+  /** actinide-scale matter the flood carries */
+  atoms: number;
+  /** Stardust the supernova's own run earned: fission pays a share of it back */
+  dust: number;
 }
 
 export interface SProcess {
@@ -197,6 +232,18 @@ export function newGame(now = Date.now()): GameState {
     spro: freshSpro(),
     hot: {},
     bmade: {},
+    supernovae: 0,
+    remnantMass: 0,
+    totalRemnantMass: 0,
+    remnants: [],
+    rperks: {},
+    dustSinceNova: 0,
+    act: freshActinides(),
+    chain: {},
+    rcharted: [],
+    flood: null,
+    oklo: { reserve: 0.5, top: 0 },
+    rodPid: { kp: 1, ki: 0, kd: 0 },
   };
 }
 

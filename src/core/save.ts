@@ -3,6 +3,7 @@ import { STAR_BY_ID, defaultStar } from '../data/stars';
 import { computeMods } from './rules';
 import { step } from './auto';
 import { emptyResult, type TickResult } from './sim';
+import { freshActinides, PARENTS } from '../data/actinides';
 import { freshSpro, newGame, SAVE_VERSION, type GameState } from './state';
 import { TUT_DONE } from './tutorial';
 
@@ -75,6 +76,21 @@ export function migrate(raw: Partial<GameState>): GameState {
   s.hot = counts(raw.hot, true);
   s.bmade = counts(raw.bmade);
   if (!Number.isFinite(s.metal)) s.metal = 0;
+  // Phase 4: Remnant Mass for the first supernova is made from all the Stardust earned so far
+  if (raw.dustSinceNova === undefined) s.dustSinceNova = s.totalStardust;
+  const act = freshActinides();
+  for (const p of PARENTS) { const v = raw.act?.[p]; act[p] = typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0; }
+  s.act = act;
+  s.chain = counts(raw.chain);
+  s.rperks = counts(raw.rperks);
+  s.remnants = Array.isArray(raw.remnants) ? raw.remnants.filter((r) => r && (r.k === 'ns' || r.k === 'bh')).map((r) => ({ ...r })) : [];
+  s.rcharted = Array.isArray(raw.rcharted) ? raw.rcharted.filter((x) => typeof x === 'string') : [];
+  s.flood = raw.flood && (raw.flood.k === 'ns' || raw.flood.k === 'bh') && Number.isFinite(raw.flood.t) && Number.isFinite(raw.flood.atoms) ? { ...raw.flood, dust: Number.isFinite(raw.flood.dust) ? raw.flood.dust : 0 } : null;
+  s.oklo = { ...fresh.oklo, ...raw.oklo };
+  finiteFrom(s.oklo, fresh.oklo);
+  s.oklo.reserve = Math.max(0, Math.min(1, s.oklo.reserve));
+  s.rodPid = { ...fresh.rodPid, ...raw.rodPid };
+  finiteFrom(s.rodPid, fresh.rodPid);
   // rings can grow between versions: pad with empty slots, never drop built ones
   s.slots = [...(raw.slots ?? fresh.slots)];
   while (s.slots.length < fresh.slots.length) s.slots.push(null);

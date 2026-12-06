@@ -44,6 +44,21 @@ export interface Mods {
   hotCell: number; // Hot Cell heat → energy multiplier strength
   density: number; // extra orders of magnitude of neutron density at branch points
   autoAim: boolean; // Exposure Controller: aims at the next discovery
+  // Phase 4: supernovae, the r-process and decay chains
+  perkCost: number; // multiplier on constellation perk costs
+  novaSeeds: number; // iron seeds a supernova adds to the pool
+  keepDust: number; // share of Stardust kept through a supernova
+  floodYield: number; // Neutron Flood matter
+  fission: number; // fission Stardust from an overshot flood
+  grb: number; // energy multiplier for the first 10 minutes of a run (1 = none)
+  remnant: number; // Remnant Mass gain
+  pulsarBoost: number; // strength of the Pulsar branch
+  accretionBoost: number; // strength of the Accretion branch
+  ingrowth: number; // decay chains grow toward equilibrium this much faster
+  assay: number; // chain bars count this many times the atoms present
+  chainHeat: number; // decay-chain heat → energy multiplier strength
+  okloPower: number; // Control Rods: how hard the pile can be run
+  autoFreeze: boolean; // Freeze-out Controller
 }
 
 export function baseMods(): Mods {
@@ -81,5 +96,19 @@ export function baseMods(): Mods {
     hotCell: 0.1,
     density: 0,
     autoAim: false,
+    perkCost: 1,
+    novaSeeds: 1,
+    keepDust: 0,
+    floodYield: 1,
+    fission: 1,
+    grb: 1,
+    remnant: 1,
+    pulsarBoost: 1,
+    accretionBoost: 1,
+    ingrowth: 1,
+    assay: 1,
+    chainHeat: 0.05,
+    okloPower: 1,
+    autoFreeze: false,
   };
 }
