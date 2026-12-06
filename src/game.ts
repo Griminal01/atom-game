@@ -528,7 +528,7 @@ class Game {
     const sl = this.s.slots[slot]!;
     const mile = Math.floor(sl.l / 25) > Math.floor(from / 25);
     this.renderer.slotFx(slot, mile ? 0xffd43b : 0x9ad7ff);
-    if (mile) { synth.milestone(); this.toast('Component ×2!', `Level ${Math.floor(sl.l / 25) * 25} reached`, '#ffd43b'); }
+    // every 25 levels doubles a part: the slot flashes gold (no toast, which piled up with MAX and auto-upgrade)
     this.pushView();
     this.bump();
   }
