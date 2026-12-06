@@ -368,6 +368,33 @@ export function placeCost(s: GameState, t: CompType, m = computeMods(s), ring = 
   return def.placeBase * Math.pow(def.placeGrowth, count) * m.compDiscount * r.costMult;
 }
 
+/** Price of placing a part and taking it straight to level `lvl`: the part plus levels 2..lvl. */
+export function placeCostAt(s: GameState, t: CompType, m = computeMods(s), ring = 0, lvl = 1): number {
+  const def = COMP_BY_ID[t];
+  const n = Math.floor(lvl) - 1;
+  const first = def.upBase * def.upGrowth * m.compDiscount * RINGS[ring].costMult; // Lv 1 → 2
+  const ups = n <= 0 ? 0 : (first * (Math.pow(def.upGrowth, n) - 1)) / (def.upGrowth - 1);
+  return placeCost(s, t, m, ring) + ups;
+}
+
+/** Highest level a new part can be placed at with the energy on hand (0: can't place it at all). */
+export function placeMaxLevel(s: GameState, t: CompType, m = computeMods(s), ring = 0): number {
+  const base = placeCost(s, t, m, ring);
+  if (s.energy < base) return 0;
+  const def = COMP_BY_ID[t];
+  const first = def.upBase * def.upGrowth * m.compDiscount * RINGS[ring].costMult;
+  const left = s.energy - base;
+  if (left < first) return 1;
+  let n = Math.max(1, Math.floor(Math.log(1 + (left * (def.upGrowth - 1)) / first) / Math.log(def.upGrowth)));
+  while (n > 1 && placeCostAt(s, t, m, ring, n + 1) > s.energy) n--; // float rounding at the edge
+  return n + 1;
+}
+
+/** Level a new part is placed at in a buy mode: ×1 → 1, ×10 → 10, MAX → as high as affordable. */
+export function placeLevelFor(s: GameState, t: CompType, mode: 1 | 10 | 0, m = computeMods(s), ring = 0): number {
+  return mode === 0 ? Math.max(1, placeMaxLevel(s, t, m, ring)) : mode;
+}
+
 /** Price of the next n levels of the part in a slot (a geometric series, like the reactions). */
 export function upgradeCost(s: GameState, slot: number, m = computeMods(s), n = 1): number {
   const sl = s.slots[slot];

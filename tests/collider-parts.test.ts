@@ -7,7 +7,7 @@ function withDipole() {
   const s = newGame(0);
   s.energy = 1e30;
   const slot = s.slots.findIndex((x) => !x);
-  expect(placeComponent(s, slot, 'dipole')).toBe(true);
+  expect(placeComponent(s, slot, 'dipole')).toBe(1);
   return { s, slot };
 }
 

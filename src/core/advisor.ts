@@ -1,5 +1,6 @@
 import { CHANNELS, type ChannelId } from '../data/channels';
-import { channelCost, channelUnlocked, colliderStats, computeMods, nextDiscovery } from './rules';
+import { ringOf } from '../data/components';
+import { channelCost, channelUnlocked, colliderStats, computeMods, nextDiscovery, upgradeCost, upgradeMaxAffordable } from './rules';
 import { emptyResult, produce } from './sim';
 import type { GameState } from './state';
 
@@ -29,12 +30,12 @@ const STEPS = 20;
 const MEASURE_FROM = 10;
 
 /** A throwaway copy of the parts of the state that production touches. */
-function sandbox(s: GameState): GameState {
-  return { ...s, stocks: { ...s.stocks }, made: { ...s.made }, channels: { ...s.channels }, stats: { ...s.stats } };
+export function sandbox(s: GameState): GameState {
+  return { ...s, stocks: { ...s.stocks }, made: { ...s.made }, channels: { ...s.channels }, stats: { ...s.stats }, slots: [...s.slots] };
 }
 
 /** Energy and target atoms per second over the second half of a short run, once buffers have settled. */
-function runRate(s: GameState, target: string | undefined): { e: number; g: number } {
+export function runRate(s: GameState, target: string | undefined): { e: number; g: number } {
   const m = computeMods(s);
   const c = colliderStats(s, m);
   let e = 0;
@@ -80,4 +81,55 @@ export function adviseBuys(s: GameState): Advice {
     if (goalGain / cost > goalScore) { goalScore = goalGain / cost; goal = def.id; }
   }
   return { base: b.e, baseGoal: b.g, per, best, goal, target };
+}
+
+// ------------------------------------------------------------------ collider parts
+
+export interface PartAdvice {
+  /** levels the current buy mode would add */
+  n: number;
+  cost: number;
+  /** extra energy per second those levels bring (negative: they overheat the ring) */
+  gain: number;
+  /** extra Data per second */
+  data: number;
+  /** seconds of the extra energy to pay the levels back */
+  payback: number;
+}
+
+export interface PartsAdvice {
+  base: number;
+  per: Record<number, PartAdvice>;
+  /** the slot whose next levels pay for themselves soonest */
+  best?: number;
+}
+
+/**
+ * What the next levels of each ring part are worth, the same way the Reactor advisor
+ * judges reactions: run the reactor briefly with and without them. A detector's worth
+ * is Data, a cryo plant's only shows while the ring runs hot.
+ */
+export function adviseParts(s: GameState, mode: 1 | 10 | 0 = 1): PartsAdvice {
+  const m = computeMods(s);
+  const base = runRate(sandbox(s), undefined).e;
+  const d0 = colliderStats(s, m).dataRate;
+  const per: PartsAdvice['per'] = {};
+  let best: number | undefined;
+  let bestPay = Infinity;
+  s.slots.forEach((sl, i) => {
+    const r = ringOf(i);
+    if (!sl || r < 0 || r >= s.rings || sl.q > s.time) return;
+    const n = mode === 0 ? Math.max(1, upgradeMaxAffordable(s, i, m)) : mode;
+    const sb = sandbox(s);
+    sb.slots[i] = { ...sl, l: sl.l + n };
+    const e = runRate(sb, undefined).e;
+    const gain = e - base;
+    const cost = upgradeCost(s, i, m, n);
+    // ignore rounding noise: a real gain is at least 0.01% of current production
+    const real = gain > Math.abs(base) * 1e-4;
+    const payback = real ? cost / gain : Infinity;
+    per[i] = { n, cost, gain: real || gain < 0 ? gain : 0, data: colliderStats(sb, m).dataRate - d0, payback };
+    if (payback < bestPay) { bestPay = payback; best = i; }
+  });
+  return { base, per, best };
 }

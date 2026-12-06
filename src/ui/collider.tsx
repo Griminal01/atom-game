@@ -1,8 +1,11 @@
 import { fmtEnergy, fmtNum } from '../core/format';
-import { barrierOf, channelUnlocked, colliderStats, computeMods, power, sellValue, upgradeMaxAffordable } from '../core/rules';
+import { barrierOf, channelUnlocked, colliderStats, computeMods, placeLevelFor, power, sellValue, upgradeMaxAffordable } from '../core/rules';
 import { useState } from 'preact/hooks';
 import { CHANNELS } from '../data/channels';
-import { COMP_BY_ID, COMPONENTS, RINGS, isIP, ringOf } from '../data/components';
+import { COMP_BY_ID, COMPONENTS, RINGS, isIP, ringOf, type CompType } from '../data/components';
+import type { PartAdvice } from '../core/advisor';
+import { EngineerCard } from './engineer';
+import { slotLabel } from '../core/engineer';
 import { game } from '../game';
 import { IconBolt } from './icons';
 import { AutoChip } from './lab';
@@ -27,6 +30,24 @@ function guideWants(sl: { t: string } | null): boolean {
   return false;
 }
 
+/** A payback time, short: 45 s, 12 min, 3.5 h. */
+function fmtSecs(t: number): string {
+  if (!Number.isFinite(t)) return 'never';
+  if (t < 90) return `${Math.max(1, Math.round(t))} s`;
+  if (t < 5400) return `${Math.round(t / 60)} min`;
+  if (t < 172800) return `${(t / 3600).toFixed(t < 36000 ? 1 : 0)} h`;
+  return `${Math.round(t / 86400)} days`;
+}
+
+/** What a part's next levels are worth, in words: energy payback, or why there is none. */
+function worth(a: PartAdvice, t: CompType, ratio: number): string {
+  if (a.payback < Infinity) return fmtSecs(a.payback);
+  if (a.gain < 0) return 'never: overheats the ring';
+  if (t === 'detector') return `never: +${fmtNum(a.data, true)} Data/s instead`;
+  if (t === 'cryo') return ratio < 1 ? 'never: the ring runs cool' : 'never';
+  return 'never: no energy gain yet';
+}
+
 /** Three significant figures so values fit the compact stat boxes. */
 const fmtMeV = (v: number) => (v < 1000 ? `${v.toFixed(v < 10 ? 2 : v < 100 ? 1 : 0)} MeV` : fmtEnergy(v * 1e6));
 
@@ -48,6 +69,11 @@ export function ColliderPanel() {
   const rs = c.rings[rv];
   // which part limits the ring on view
   const weak = rs.bend <= rs.accel ? 'Dipoles' : 'RF cavities';
+  // the part advisor: what the next levels of each part are worth
+  const adv = game.parts;
+  const showAdv = !tutStep(s) && s.slots.filter((x) => x).length > 1;
+  const bestP = adv.best !== undefined ? adv.per[adv.best] : undefined;
+  const mode = s.settings.buyMode;
 
   return (
     <>
@@ -108,7 +134,7 @@ export function ColliderPanel() {
           return (
             <button
               key={i}
-              class={`mini ${sel === i ? 'sel' : ''} ${q ? 'q' : ''} ${moving !== null && moving !== i ? 'target' : ''} ${sel !== i && guideWants(sl) ? 'hint' : ''}`}
+              class={`mini ${sel === i ? 'sel' : ''} ${q ? 'q' : ''} ${moving !== null && moving !== i ? 'target' : ''} ${sel !== i && guideWants(sl) ? 'hint' : ''} ${showAdv && adv.best === i ? 'best-buy' : ''}`}
               style={{ '--c': def?.css }}
               onClick={() => game.slotTapped(i)}
             >
@@ -120,7 +146,20 @@ export function ColliderPanel() {
           );
         })}
       </div>
-      <div class="mini-legend"><span><i />neighbour bonus active</span><span><b style={{ color: 'var(--violet)', fontSize: '9px' }}>IP</b> = where the beams cross</span></div>
+      <div class="mini-legend"><span><i />neighbour bonus active</span><span><b style={{ color: 'var(--violet)', fontSize: '9px' }}>IP</b> = where the beams cross</span>{showAdv && bestP && <span><b style={{ color: 'var(--gold)', fontSize: '9px' }}>★</b> best buy</span>}</div>
+      {showAdv && (
+        <div class="part-adv">
+          {bestP && adv.best !== undefined && s.slots[adv.best] ? (
+            <button class="best" onClick={() => game.slotTapped(adv.best!)}>
+              Best buy: <b>{COMP_BY_ID[s.slots[adv.best]!.t].name}</b> in {slotLabel(s, adv.best)}. +{bestP.n} Lv pays back in <b class="num">{fmtSecs(bestP.payback)}</b>.
+            </button>
+          ) : (
+            <div class="best">No part's next levels add energy right now{c.ratio > 1 ? ': the ring is too hot. Add or upgrade Cryo.' : '.'}</div>
+          )}
+          <button class="btn" onClick={() => game.upgradeAll()}>Upgrade all<br /><span class="num">{mode === 0 ? 'MAX' : `×${mode}`}</span></button>
+        </div>
+      )}
+      <EngineerCard />
       {moving !== null && (
         <div class="stat-box" style={{ marginBottom: '10px', borderColor: 'var(--cyan)' }}>
           <div class="row">
@@ -144,19 +183,24 @@ function SlotDetail({ slot }: { slot: number }) {
   const sl = s.slots[slot];
   const [sellAsk, setSellAsk] = useState<number | null>(null);
   if (!sl) {
+    const ring = Math.max(0, ringOf(slot));
+    const tut = !!tutStep(s);
+    const mode = tut ? 1 : s.settings.buyMode;
     return (
       <div class="detail">
-        <h3>Empty slot {slot - RINGS[Math.max(0, ringOf(slot))].start + 1}{isIP(slot) ? ' · Interaction point' : ''}</h3>
-        <p>Place a component. Placing more of the same type gets pricier.</p>
+        <h3>Empty slot {slot - RINGS[ring].start + 1}{isIP(slot) ? ' · Interaction point' : ''}</h3>
+        <p>Place a component. Placing more of the same type gets pricier.{mode !== 1 && ' The buy mode places it already levelled.'}</p>
+        {!tut && <BuyMode label="Place at" mode={mode} />}
         <div class="opts">
           {(tutStep(s)?.id === 'detector' ? [...COMPONENTS.filter((d) => d.id === 'detector'), ...COMPONENTS.filter((d) => d.id !== 'detector')] : COMPONENTS).map((d) => {
-            const cost = game.placeCost(d.id, slot);
+            const lvl = placeLevelFor(s, d.id, mode, m, ring);
+            const cost = game.placeCost(d.id, slot, lvl);
             const ok = cost <= s.energy;
             return (
               <button key={d.id} class={`opt ${ok ? 'ok' : ''} ${ok && ((d.id === 'detector' && tutStep(s)?.id === 'detector') || (d.id === 'cryo' && c.ratio > 1.02)) ? 'hint' : ''}`} style={{ '--c': d.css }} onClick={() => game.place(slot, d.id)}>
                 <span class="sw" />
                 <span>
-                  <div class="n">{d.name}</div>
+                  <div class="n">{d.name}{lvl > 1 && <span class="lv"> · Lv {lvl}</span>}</div>
                   <div class="d">{d.desc}</div>
                 </span>
                 <span class="cost num">{fmtEnergy(cost)}</span>
@@ -178,6 +222,7 @@ function SlotDetail({ slot }: { slot: number }) {
   const nextOut = (st.out * power(sl.l + n)) / power(sl.l);
   const asking = sellAsk === slot;
   const refund = sellValue(s, slot, m);
+  const adv = tutStep(s) ? undefined : game.parts.per[slot];
   return (
     <div class="detail" style={{ borderColor: d.css }}>
       <div class="row">
@@ -192,20 +237,12 @@ function SlotDetail({ slot }: { slot: number }) {
         <span>{n > 1 ? `At Lv ${sl.l + n}` : 'Next level'}</span><span>{fmtNum(nextOut, true)}{unit}</span>
         <span>Neighbour bonus</span><span style={{ color: st.bonus > 1 ? 'var(--gold)' : undefined }}>×{st.bonus.toFixed(2)}</span>
         <span>Heat</span><span>{fmtNum(st.heat, true)}</span>
+        {adv && adv.n === n && <><span>+{n} Lv pays back in</span><span style={{ color: adv.payback < Infinity ? 'var(--gold)' : 'var(--muted)' }}>{worth(adv, sl.t, c.ratio)}</span></>}
       </div>
       {q && (
         <button class="buy ok wide gold" style={{ marginBottom: '8px' }} onClick={() => game.vent(slot)}>QUENCHED: TAP TO VENT</button>
       )}
-      {!tutStep(s) && (
-        <div class="row up-mode">
-          <span class="s">Upgrade by</span>
-          <div class="seg">
-            {([1, 10, 0] as const).map((v) => (
-              <button key={v} class={mode === v ? 'on' : ''} onClick={() => game.setSetting('buyMode', v)}>{v === 0 ? 'MAX' : `×${v}`}</button>
-            ))}
-          </div>
-        </div>
-      )}
+      {!tutStep(s) && <BuyMode label="Upgrade by" mode={mode} />}
       <div class="row">
         <button class={`buy wide grow ${ok ? 'ok' : ''} ${ok && guideWants(sl) ? 'nudge' : ''}`} onClick={() => game.upgrade(slot)}>
           <span class="x">{n > 1 ? `+${n} Lv` : 'Upgrade'}</span>
@@ -231,6 +268,21 @@ function SlotDetail({ slot }: { slot: number }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** The ×1 / ×10 / MAX switch: shared by placing and upgrading, so one choice covers both. */
+function BuyMode({ label, mode }: { label: string; mode: 1 | 10 | 0 }) {
+  const place = label === 'Place at';
+  return (
+    <div class="row up-mode">
+      <span class="s">{label}</span>
+      <div class="seg">
+        {([1, 10, 0] as const).map((v) => (
+          <button key={v} class={mode === v ? 'on' : ''} onClick={() => game.setSetting('buyMode', v)}>{v === 0 ? 'MAX' : place ? `Lv ${v}` : `×${v}`}</button>
+        ))}
+      </div>
     </div>
   );
 }

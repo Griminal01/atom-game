@@ -185,6 +185,7 @@ function sandbox(main: GameState, kind: LabRun['kind'], id: string): GameState {
   s.channels = freshChannels();
   s.channels.source = 1;
   s.slots = freshSlots();
+  s.rebuild = false;
   s.research = [];
   s.refine = {};
   s.autoAt = 0;

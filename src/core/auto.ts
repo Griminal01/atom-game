@@ -10,6 +10,7 @@ import { channelCost, channelUnlocked, colliderStats, computeMods, researchFront
 import { tick, type TickOpts, type TickResult } from './sim';
 import type { GameState } from './state';
 import { advanceTutorial } from './tutorial';
+import { rebuildStep } from './engineer';
 
 /** Seconds between automation passes. */
 export const AUTO_EVERY = 1;
@@ -18,7 +19,7 @@ export const AUTO_RESERVE = 0.7;
 /** Interlock Logic never pushes heat above this ratio with a non-cryo upgrade. */
 export const AUTO_HEAT_LIMIT = 0.95;
 
-export interface AutoReport { bought: number; upgraded: number; researched: string[]; hoyle: boolean }
+export interface AutoReport { bought: number; upgraded: number; researched: string[]; hoyle: boolean; placed: number; rebuilt?: boolean }
 
 export function step(s: GameState, dt: number, opts: TickOpts = {}): TickResult & { auto?: AutoReport } {
   const m = computeMods(s);
@@ -34,9 +35,9 @@ export function step(s: GameState, dt: number, opts: TickOpts = {}): TickResult 
     s.autoAt = s.time + AUTO_EVERY;
     const rep = automate(s, computeMods(s));
     rep.hoyle = hoyle;
-    if (rep.bought || rep.upgraded || rep.researched.length || hoyle) res.auto = rep;
+    if (rep.bought || rep.upgraded || rep.researched.length || hoyle || rep.placed || rep.rebuilt) res.auto = rep;
   } else if (hoyle) {
-    res.auto = { bought: 0, upgraded: 0, researched: [], hoyle };
+    res.auto = { bought: 0, upgraded: 0, researched: [], hoyle, placed: 0 };
   }
   return res;
 }
@@ -64,7 +65,12 @@ export function levelReactions(s: GameState, m: Mods, reserve = AUTO_RESERVE, ma
 }
 
 export function automate(s: GameState, m: Mods): AutoReport {
-  const rep: AutoReport = { bought: 0, upgraded: 0, researched: [], hoyle: false };
+  const rep: AutoReport = { bought: 0, upgraded: 0, researched: [], hoyle: false, placed: 0 };
+  // John Adams places the blueprint first: a part placed is worth more than a level bought
+  if (s.rebuild) {
+    rep.placed = rebuildStep(s, m);
+    if (!s.rebuild) rep.rebuilt = true;
+  }
   if (m.autoResearch && s.settings.autoResearch) {
     for (let k = 0; k < 10; k++) {
       const next = researchFrontier(s).find((r) => r.cost <= s.data);

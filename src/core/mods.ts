@@ -34,6 +34,7 @@ export interface Mods {
   ipBonus: number; // detector-at-IP multiplier
   autoBuy: boolean; // PLC Sequencer: buys reaction levels
   autoUpgrade: boolean; // Interlock Logic: upgrades components, holding heat under 95%
+  engineer: number; // John Adams's level: 1 blueprint, rebuild & survey; 2 auto-rebuild; 3 optimise
   autoResearch: boolean; // Grant Committee: buys affordable research
   autoHoyle: boolean; // Resonance Lock-in: missed Hoyle windows resolve as Good
   noResearch: boolean; // Grant Freeze experiment
@@ -87,6 +88,7 @@ export function baseMods(): Mods {
     ipBonus: 2,
     autoBuy: false,
     autoUpgrade: false,
+    engineer: 0,
     autoResearch: false,
     autoHoyle: false,
     noResearch: false,

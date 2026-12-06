@@ -194,6 +194,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .opt .sw { width: 10px; height: 34px; border-radius: 4px; background: var(--c); box-shadow: 0 0 10px var(--c); }
 .opt .n { font-family: var(--display); font-weight: 700; font-size: 13.5px; }
 .opt .d { font-size: 11px; color: var(--muted); line-height: 1.3; }
+.opt .n .lv { color: var(--muted); font-weight: 600; font-size: 12px; }
 .opt .cost { font-family: var(--display); font-weight: 700; font-size: 12.5px; color: var(--dim); white-space: nowrap; }
 .opt.ok .cost { color: var(--cyan); }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 12px; margin-bottom: 10px; }
@@ -727,3 +728,23 @@ textarea { width: 100%; height: 90px; border-radius: 12px; background: rgba(0, 0
 .sell-ask p { margin: 0 0 8px; font-size: 13px; }
 .buy.ok.red { background: linear-gradient(180deg, #ffb3b3, #ff6b6b); border-color: #ffe0e0; box-shadow: 0 0 16px rgba(255, 107, 107, 0.4), 0 2px 0 #a32a2a; }
 .up-mode .seg button { flex: 1; }
+
+/* John Adams, the collider engineer */
+.eng { padding: 10px 12px; border-radius: 16px; background: var(--panel-2); border: 1px solid color-mix(in srgb, var(--c) 35%, var(--line)); margin: 10px 0; }
+.eng .eng-h { gap: 10px; margin-bottom: 4px; }
+.eng .face { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-family: var(--display); font-weight: 700; font-size: 13px; color: #05060f; background: radial-gradient(circle at 35% 30%, #fff, var(--c) 60%, #000 140%); box-shadow: 0 0 12px var(--c); flex: none; }
+.eng .n { font-family: var(--display); font-weight: 700; font-size: 14px; }
+.eng .n .lv { font-size: 11px; color: var(--muted); font-weight: 600; margin-left: 4px; }
+.eng .y { font-size: 10.5px; color: var(--muted); }
+.eng p { font-size: 12px; color: var(--dim); margin: 6px 0 8px; line-height: 1.4; }
+.eng .eng-btns { gap: 6px; flex-wrap: wrap; }
+.eng .eng-btns .btn { height: 34px; padding: 0 12px; font-size: 12px; }
+.eng .eng-tip { display: flex; gap: 8px; align-items: center; margin-top: 8px; padding: 8px 10px; border-radius: 12px; background: rgba(116, 192, 252, 0.07); border: 1px dashed color-mix(in srgb, var(--c) 45%, transparent); font-size: 12px; line-height: 1.4; }
+.eng .eng-tip .btn { height: 32px; flex: none; }
+
+/* collider part advisor */
+.part-adv { display: flex; gap: 8px; align-items: center; margin: 0 0 10px; }
+.part-adv .best { flex: 1; min-width: 0; text-align: left; font-size: 12px; color: var(--dim); padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); line-height: 1.35; }
+.part-adv .best b { color: var(--gold); }
+.part-adv .btn { height: 44px; flex: none; font-size: 12px; }
+.mini.best-buy::after { content: '★'; position: absolute; right: 3px; bottom: 1px; font-size: 9px; color: var(--gold); }

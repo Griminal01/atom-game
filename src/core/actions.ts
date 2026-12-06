@@ -7,11 +7,12 @@ import { PAPER_TITLES } from '../data/refinements';
 import { RESEARCH_BY_ID } from '../data/research';
 import { SCIENTIST_BY_ID } from '../data/scientists';
 import {
-  canCollapse, channelCost, perkCost, channelUnlocked, computeMods, maxAffordable, placeCost,
+  canCollapse, channelCost, colliderStats, perkCost, channelUnlocked, computeMods, maxAffordable, placeCostAt, placeLevelFor,
   paperCost, refineCost, refineMaxAffordable, refineUnlocked, researchAvailable, researchFrontier, stardustGain, upgradeCost, upgradeMaxAffordable, sellValue, researchFrozen,
 } from './rules';
 import { burst, addAtoms, type ExoticKind, type TickResult } from './sim';
 import { sproCollapse } from './sprocess';
+import { recordBlueprint } from './engineer';
 import { freshChannels, freshSlots, freshStocks, type GameState } from './state';
 
 export function buyChannel(s: GameState, id: ChannelId, mode: 1 | 10 | 0 = 1): number {
@@ -26,14 +27,21 @@ export function buyChannel(s: GameState, id: ChannelId, mode: 1 | 10 | 0 = 1): n
   return n;
 }
 
-export function placeComponent(s: GameState, slot: number, t: CompType): boolean {
+/**
+ * Place a part in an empty slot. The buy mode places it at a level in one go: ×10 is a
+ * Lv 10 part (the part plus nine upgrades), MAX the highest level the energy pays for.
+ * Returns the level placed at, or 0 if it couldn't be placed.
+ */
+export function placeComponent(s: GameState, slot: number, t: CompType, mode: 1 | 10 | 0 = 1): number {
   const ring = ringOf(slot);
-  if (s.slots[slot] || ring < 0 || ring >= s.rings) return false;
-  const cost = placeCost(s, t, computeMods(s), ring);
-  if (cost > s.energy) return false;
+  if (s.slots[slot] || ring < 0 || ring >= s.rings) return 0;
+  const m = computeMods(s);
+  const lvl = placeLevelFor(s, t, mode, m, ring);
+  const cost = placeCostAt(s, t, m, ring, lvl);
+  if (cost > s.energy) return 0;
   s.energy -= cost;
-  s.slots[slot] = { t, l: 1, q: 0 };
-  return true;
+  s.slots[slot] = { t, l: lvl, q: 0 };
+  return lvl;
 }
 
 /** Upgrade the part in a slot: 1 or 10 levels, or (mode 0) as many as the energy on hand pays for. */
@@ -61,6 +69,59 @@ export function sellComponent(s: GameState, slot: number): number {
 }
 
 /** Swap two slots (free): lets players rearrange for adjacency bonuses. */
+/** Heat share of cooling that "Upgrade all" won't push a non-cryo part past. */
+export const UPGRADE_ALL_HEAT = 1;
+
+/**
+ * Upgrade every ring part by the buy mode's step (×1 or ×10), cheapest first, skipping
+ * any that would overheat the ring. In MAX mode it buys single levels, always the
+ * cheapest on the ring, until the energy runs out: the energy is spread, not sunk into
+ * one part. Returns levels bought.
+ */
+export function upgradeAll(s: GameState, mode: 1 | 10 | 0): number {
+  const m = computeMods(s);
+  const n = mode === 0 ? 1 : mode;
+  const cool = (i: number) => {
+    const sl = s.slots[i]!;
+    if (sl.t === 'cryo') return true;
+    const before = colliderStats(s, m).ratio;
+    sl.l += n;
+    const after = colliderStats(s, m).ratio;
+    sl.l -= n;
+    return after <= Math.max(UPGRADE_ALL_HEAT, before);
+  };
+  const built = () => s.slots.map((_, i) => i).filter((i) => {
+    const sl = s.slots[i];
+    const r = ringOf(i);
+    return !!sl && r >= 0 && r < s.rings && sl.q <= s.time;
+  });
+  let bought = 0;
+  if (mode !== 0) {
+    const order = built().sort((a, b) => upgradeCost(s, a, m, n) - upgradeCost(s, b, m, n));
+    for (const i of order) {
+      if (upgradeCost(s, i, m, n) > s.energy || !cool(i)) continue;
+      bought += upgradeComponent(s, i, mode);
+    }
+    return bought;
+  }
+  const parts = built();
+  const hot = new Set<number>(); // parts that would overheat the ring: they stay hot as others level
+  for (let k = 0; k < 5000; k++) {
+    let best = -1, bestCost = Infinity;
+    for (const i of parts) {
+      if (hot.has(i)) continue;
+      const c = upgradeCost(s, i, m);
+      if (c < bestCost && c <= s.energy) { best = i; bestCost = c; }
+    }
+    if (best < 0) break;
+    if (!cool(best)) { hot.add(best); continue; }
+    if (!upgradeComponent(s, best)) break;
+    if (s.slots[best]!.t === 'cryo') hot.clear(); // more cooling: try them again
+    bought++;
+  }
+  return bought;
+}
+
 export function moveComponent(s: GameState, from: number, to: number): boolean {
   if (from === to || !s.slots[from]) return false;
   if (ringOf(to) >= s.rings) return false;
@@ -143,7 +204,7 @@ export function recruitScientist(s: GameState, id: string): boolean {
 export function levelScientist(s: GameState, id: string): boolean {
   const sc = SCIENTIST_BY_ID[id];
   const l = s.scientists[id] ?? 0;
-  if (!sc || l <= 0 || s.lab) return false;
+  if (!sc || l <= 0 || s.lab || (sc.max !== undefined && l >= sc.max)) return false;
   const cost = sc.levelCost(l);
   if (s.data < cost) return false;
   s.data -= cost;
@@ -178,12 +239,15 @@ export function collapse(s: GameState, nextStar?: string): number {
   s.star = featureOpen(s, 'starpick') && nextStar && open.includes(nextStar) ? nextStar : defaultStar(s.collapses);
   const m = computeMods(s);
   sproCollapse(s, m); // the iron core seeds the next star (before the stocks reset)
+  recordBlueprint(s); // John Adams remembers the ring before it goes
   s.energy = m.startEnergy;
   s.runEnergy = 0;
   s.stocks = freshStocks();
   s.channels = freshChannels();
   s.channels.source = 1; // the source survives the collapse: the hand-fired start is a one-time lesson
   s.slots = freshSlots();
+  // Adams Lv 2 starts rebuilding on his own
+  s.rebuild = !!s.blueprint && m.engineer >= 2 && s.settings.autoRebuild;
   s.research = [];
   s.refine = {};
   s.autoAt = 0;

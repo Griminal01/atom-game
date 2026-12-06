@@ -9,12 +9,13 @@ import * as A from './core/actions';
 import { fmtEnergy, fmtNum, setNotation } from './core/format';
 import { COMP_BY_ID } from './data/components';
 import {
-  canCollapse, channelUnlocked, stardustGain, colliderStats, computeMods, nextDiscovery, placeCost, upgradeCost,
+  canCollapse, channelUnlocked, stardustGain, colliderStats, computeMods, nextDiscovery, placeCostAt, upgradeCost,
   MILESTONE_EVERY,
 } from './core/rules';
 import { applyOffline, type OfflineReport } from './core/save';
 import { step, type AutoReport } from './core/auto';
-import { adviseBuys, type Advice } from './core/advisor';
+import { adviseBuys, adviseParts, type Advice, type PartsAdvice } from './core/advisor';
+import * as Eng from './core/engineer';
 import { type ExoticKind, type SimEvent, type TickResult } from './core/sim';
 import { RESEARCH_BY_ID } from './data/research';
 import { ACH_BONUS, ACH_BY_ID } from './data/achievements';
@@ -26,7 +27,7 @@ import { ISOTOPES, type Iso } from './data/isotopes';
 import { haptic, setHaptics } from './platform/haptics';
 import { loadGame, saveGame, wipeGame } from './platform/storage';
 import { Renderer, type Popup } from './render/scene';
-import { tabOpen, TUT_DONE, TUT_STEPS, type TutTab } from './core/tutorial';
+import { tabOpen, tutStep, TUT_DONE, TUT_STEPS, type TutTab } from './core/tutorial';
 import * as St from './core/steering';
 import * as Sp from './core/sprocess';
 import { applyUpdate, initUpdates } from './platform/update';
@@ -112,6 +113,11 @@ class Game {
   /** what one more level of each reaction is worth, refreshed every couple of seconds */
   advice: Advice = { base: 0, per: {} };
   private adviceAt = 0;
+  /** what the next levels of each ring part are worth, refreshed while the Collider is open */
+  parts: PartsAdvice = { base: 0, per: {} };
+  private partsAt = 0;
+  /** John Adams's last survey, and the ring layout it was made for */
+  surveyed = signal<{ g: Eng.Suggestion | null; sig: string } | null>(null);
   /** Stardust a collapse would pay per minute of this run, and the best that rate has been */
   dust = { rate: 0, peak: 0, at: 0, runT: 0 };
   private acc = 0;
@@ -219,6 +225,71 @@ class Game {
       this.adviceAt = Date.now();
       this.advice = adviseBuys(this.s);
     }
+    if (this.tab.value === 'collider' && Date.now() - this.partsAt > ADVICE_MS) this.refreshParts();
+  }
+
+  private refreshParts(): void {
+    this.partsAt = Date.now();
+    this.parts = adviseParts(this.s, this.s.settings.buyMode);
+  }
+
+  /** The ring's layout (part types only), so a survey can tell when it's out of date. */
+  layoutSig(): string {
+    return this.s.slots.map((x) => x?.t[0] ?? '-').join('');
+  }
+
+  // ---------------------------------------------------------------- John Adams
+
+  saveBlueprint(): void {
+    Eng.recordBlueprint(this.s);
+    synth.buy();
+    this.toast('Blueprint saved', 'John Adams will rebuild this ring after each collapse.', '#74c0fc');
+    this.bump();
+  }
+
+  toggleRebuild(): void {
+    if (!Eng.setRebuild(this.s, !this.s.rebuild) && !this.s.rebuild && Eng.rebuildPlan(this.s).missing.length) { synth.denied(); return; }
+    synth.buy();
+    this.bump();
+  }
+
+  runSurvey(): void {
+    this.surveyed.value = { g: Eng.survey(this.s), sig: this.layoutSig() };
+    synth.buy();
+    this.bump();
+  }
+
+  applySurvey(): void {
+    const g = this.surveyed.value?.g;
+    if (!g || !Eng.applySuggestion(this.s, g)) { synth.denied(); this.surveyed.value = null; this.bump(); return; }
+    synth.buy();
+    this.renderer.slotFx(g.from, 0x74c0fc);
+    this.renderer.slotFx(g.to, 0x74c0fc);
+    // look again straight away: the next move, if any, is ready to apply
+    this.surveyed.value = { g: Eng.survey(this.s), sig: this.layoutSig() };
+    this.partsAt = 0;
+    this.pushView();
+    this.bump();
+  }
+
+  optimise(): void {
+    const n = Eng.optimise(this.s);
+    this.surveyed.value = { g: null, sig: this.layoutSig() };
+    if (n) { synth.buy(); this.toast('Ring optimised', `${n} move${n > 1 ? 's' : ''} made.`, '#74c0fc'); } else synth.denied();
+    this.partsAt = 0;
+    this.pushView();
+    this.bump();
+  }
+
+  /** Upgrade every ring part in the current buy mode, best payback first, holding heat. */
+  upgradeAll(): void {
+    const n = A.upgradeAll(this.s, this.s.settings.buyMode);
+    if (!n) { synth.denied(); return; }
+    synth.buy();
+    haptic.buy();
+    this.partsAt = 0;
+    this.pushView();
+    this.bump();
   }
 
   private absorb(res: TickResult): void {
@@ -510,10 +581,12 @@ class Game {
   }
 
   place(slot: number, t: CompType): void {
-    if (!A.placeComponent(this.s, slot, t)) { synth.denied(); return; }
+    const lvl = A.placeComponent(this.s, slot, t, tutStep(this.s) ? 1 : this.s.settings.buyMode);
+    if (!lvl) { synth.denied(); return; }
     synth.buy();
     haptic.buy();
-    this.renderer.slotFx(slot, 0x9ad7ff);
+    this.renderer.slotFx(slot, lvl >= 25 ? 0xffd43b : 0x9ad7ff);
+    this.partsAt = 0;
     this.pushView();
     this.bump();
   }
@@ -528,6 +601,7 @@ class Game {
     const mile = Math.floor(sl.l / 25) > Math.floor(from / 25);
     this.renderer.slotFx(slot, mile ? 0xffd43b : 0x9ad7ff);
     // every 25 levels doubles a part: the slot flashes gold (no toast, which piled up with MAX and auto-upgrade)
+    this.partsAt = 0;
     this.pushView();
     this.bump();
   }
@@ -619,6 +693,8 @@ class Game {
     }
     for (const id of r.researched) this.toast(`Grant approved: ${RESEARCH_BY_ID[id].name}`, RESEARCH_BY_ID[id].desc, '#ff8cc6');
     if (r.upgraded) for (let i = 0; i < Math.min(2, r.upgraded); i++) this.renderer.slotFx(Math.floor(Math.random() * this.s.slots.length), 0xff8cc6);
+    if (r.placed) { this.pushView(); this.partsAt = 0; }
+    if (r.rebuilt) this.toast('Ring rebuilt', 'John Adams has every blueprint part back in place.', '#74c0fc');
   }
 
   recruit(id: string): void {
@@ -935,6 +1011,7 @@ class Game {
     if (k === 'music') synth.setMusic(v as boolean);
     if (k === 'haptics') setHaptics(v as boolean);
     if (k === 'quality') this.pushView();
+    if (k === 'buyMode') this.partsAt = 0;
     if (k === 'reduceMotion') this.applyMotion();
     saveGame(this.s);
     this.bump();
@@ -972,7 +1049,7 @@ class Game {
     return !channelUnlocked(this.s, id, computeMods(this.s));
   }
 
-  placeCost(t: CompType, slot: number): number { return placeCost(this.s, t, computeMods(this.s), Math.max(0, ringOf(slot))); }
+  placeCost(t: CompType, slot: number, lvl = 1): number { return placeCostAt(this.s, t, computeMods(this.s), Math.max(0, ringOf(slot)), lvl); }
   upgradeCost(slot: number, n = 1): number { return upgradeCost(this.s, slot, undefined, n); }
 }
 

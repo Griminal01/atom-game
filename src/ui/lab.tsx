@@ -23,7 +23,7 @@ export function LabPanel() {
   const s = game.s;
   const [view, setView] = useState<View>('tree');
   const refineDot = refineUnlocked(s) && (REFINEMENTS.some((r) => refineCost(s, r.id) <= s.data) || paperCost(s.papers) <= s.data);
-  const staffDot = SCIENTISTS.some((sc) => ((s.scientists[sc.id] ?? 0) === 0 ? scientistAvailable(s, sc.id) && s.quarks >= sc.recruitQuarks : s.data >= sc.levelCost(s.scientists[sc.id])));
+  const staffDot = SCIENTISTS.some((sc) => ((s.scientists[sc.id] ?? 0) === 0 ? scientistAvailable(s, sc.id) && s.quarks >= sc.recruitQuarks : (sc.max === undefined || s.scientists[sc.id] < sc.max) && s.data >= sc.levelCost(s.scientists[sc.id])));
   const treeDot = buyAllPreview(s).count > 0;
   return (
     <>
@@ -273,6 +273,7 @@ function StaffView() {
         }
         const recruitOk = s.quarks >= sc.recruitQuarks;
         const lvCost = sc.levelCost(lvl);
+        const top = sc.max !== undefined && lvl >= sc.max;
         return (
           <div key={sc.id} class={`sci ${lvl ? '' : 'locked'}`} style={{ '--c': sc.color }}>
             <div class="face">{sc.initials}</div>
@@ -282,14 +283,19 @@ function StaffView() {
                   <div class="n">{sc.name}</div>
                   <div class="y">{sc.years} · {sc.title}</div>
                 </div>
-                {lvl > 0 && <span class="pill">Lv {lvl}</span>}
+                {lvl > 0 && <span class="pill">Lv {lvl}{sc.max !== undefined ? ` / ${sc.max}` : ''}</span>}
               </div>
               <div class="b">{sc.bio}</div>
-              <div class="p">{lvl ? <>{sc.perk(lvl)} <span style={{ opacity: 0.6 }}>→ {sc.perk(lvl + 1)}</span></> : `Perk: ${sc.perk(1)}`}</div>
+              <div class="p">{lvl ? <>{sc.perk(lvl)} {!top && <span style={{ opacity: 0.6 }}>→ {sc.perk(lvl + 1)}</span>}</> : `Perk: ${sc.perk(1)}`}</div>
+              {sc.id === 'adams' && lvl > 0 && <div class="b" style={{ marginTop: '4px' }}>He works from the Collider tab.</div>}
               {lvl === 0 ? (
                 <button class={`buy wide ${recruitOk ? 'ok' : ''}`} onClick={() => game.recruit(sc.id)}>
                   <span class="x">Recruit</span>
                   <span class="c num"><IconQuark />{sc.recruitQuarks}</span>
+                </button>
+              ) : top ? (
+                <button class="buy wide" disabled>
+                  <span class="x">Fully trained</span>
                 </button>
               ) : (
                 <button class={`buy wide ${s.data >= lvCost ? 'ok violet' : ''}`} onClick={() => game.levelScientist(sc.id)}>
@@ -308,7 +314,7 @@ function StaffView() {
 // ---------------------------------------------------------------- shared
 
 /** On/off switch for an automation, shown wherever that automation acts. */
-export function AutoChip({ k, label }: { k: 'autoBuy' | 'autoUpgrade' | 'autoResearch'; label: string }) {
+export function AutoChip({ k, label }: { k: 'autoBuy' | 'autoUpgrade' | 'autoResearch' | 'autoRebuild'; label: string }) {
   const on = game.s.settings[k];
   return (
     <button class={`auto-chip ${on ? 'on' : ''}`} role="switch" aria-checked={on} onClick={() => game.setSetting(k, !on)}>

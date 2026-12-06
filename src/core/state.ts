@@ -14,6 +14,9 @@ export interface Slot {
   q: number;
 }
 
+/** One slot of a saved layout: the part and the level it had reached. */
+export interface BlueprintSlot { t: CompType; l: number }
+
 export interface Buff {
   k: 'energy' | 'rate' | 'data';
   mult: number;
@@ -27,6 +30,7 @@ export interface Settings {
   haptics: boolean;
   quality: 'low' | 'med' | 'high';
   buyMode: 1 | 10 | 0; // 0 = max
+  autoRebuild: boolean; // John Adams Lv 2: rebuild the blueprint after each collapse
   /** automation switches; only matter once the matching research is owned */
   autoBuy: boolean;
   autoUpgrade: boolean;
@@ -54,6 +58,10 @@ export interface GameState {
   made: Record<string, number>;
   channels: Record<ChannelId, number>;
   slots: (Slot | null)[];
+  /** John Adams's blueprint: the ring as it stood at the last collapse (or when saved by hand) */
+  blueprint: (BlueprintSlot | null)[] | null;
+  /** a rebuild from the blueprint is under way */
+  rebuild: boolean;
   data: number;
   research: string[];
   /** repeatable research levels this run */
@@ -196,6 +204,8 @@ export function newGame(now = Date.now()): GameState {
     made: { H: 50 },
     channels: freshChannels(),
     slots: freshSlots(),
+    blueprint: null,
+    rebuild: false,
     data: 0,
     research: [],
     refine: {},
@@ -219,7 +229,7 @@ export function newGame(now = Date.now()): GameState {
     exoticAt: 150,
     rng: (now % 2147483646) + 1,
     lastSeen: now,
-    settings: { sound: true, music: true, haptics: true, quality: 'high', buyMode: 1, autoBuy: true, autoUpgrade: true, autoResearch: true, fold: [], notation: 'std', reduceMotion: 'auto', cards: 'compact' },
+    settings: { sound: true, music: true, haptics: true, quality: 'high', buyMode: 1, autoBuy: true, autoUpgrade: true, autoRebuild: true, autoResearch: true, fold: [], notation: 'std', reduceMotion: 'auto', cards: 'compact' },
     stats: { taps: 0, hoylePerfect: 0, exotics: 0, quenches: 0, reactions: 0, captures: 0 },
     seenIntro: false,
     explained: [],

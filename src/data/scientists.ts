@@ -22,6 +22,8 @@ export interface ScientistDef {
   unlockText?: string;
   /** data cost to reach level L+1 */
   levelCost: (level: number) => number;
+  /** highest level they can be trained to (none: no cap) */
+  max?: number;
   perk: (level: number) => string;
   apply: (m: Mods, level: number) => void;
 }
@@ -66,6 +68,14 @@ export const SCIENTISTS: ScientistDef[] = [
     levelCost: (l) => 400 * Math.pow(3, l),
     perk: (l) => `Component costs −${Math.round((1 - Math.pow(0.88, l)) * 100)}%, RF ×${(1 + 0.2 * l).toFixed(1)}`,
     apply: (m, l) => { m.compDiscount *= Math.pow(0.88, l); m.rf *= 1 + 0.2 * l; },
+  },
+  {
+    id: 'adams', name: 'John Adams', years: '1920–1984', title: 'The Engineer',
+    bio: 'Never went to university: he learned his trade on wartime radar, then built accelerators at Harwell. At CERN he led the Proton Synchrotron, the most powerful in the world when it reached 28 GeV in 1959, and later the Super Proton Synchrotron. Twice CERN\'s Director-General.',
+    color: '#74c0fc', initials: 'JA', recruitQuarks: 15, unlock: 'Ne', max: 3,
+    levelCost: (l) => (l === 1 ? 1500 : 15000),
+    perk: (l) => ['Blueprint · Rebuild · Survey', 'Blueprint · Auto-rebuild · Survey', 'Blueprint · Auto-rebuild · Survey · Optimise'][Math.min(3, l) - 1],
+    apply: (m, l) => { m.engineer = Math.max(m.engineer, l); },
   },
   {
     id: 'burbidge', name: 'Margaret Burbidge', years: '1919–2020', title: 'B²FH',

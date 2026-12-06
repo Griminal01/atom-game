@@ -1,5 +1,6 @@
 import LZString from 'lz-string';
 import { STAR_BY_ID, defaultStar } from '../data/stars';
+import { COMP_BY_ID } from '../data/components';
 import { computeMods } from './rules';
 import { step } from './auto';
 import { emptyResult, type TickResult } from './sim';
@@ -94,6 +95,14 @@ export function migrate(raw: Partial<GameState>): GameState {
   // rings can grow between versions: pad with empty slots, never drop built ones
   s.slots = [...(raw.slots ?? fresh.slots)];
   while (s.slots.length < fresh.slots.length) s.slots.push(null);
+  // John Adams's blueprint: keep only well-formed parts, padded like the ring
+  s.blueprint = Array.isArray(raw.blueprint)
+    ? fresh.slots.map((_, i) => {
+      const b = raw.blueprint![i];
+      return b && COMP_BY_ID[b.t] && Number.isFinite(b.l) && b.l >= 1 ? { t: b.t, l: Math.floor(b.l) } : null;
+    })
+    : null;
+  s.rebuild = !!raw.rebuild && !!s.blueprint;
   s.v = SAVE_VERSION;
   return s;
 }
