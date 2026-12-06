@@ -17,6 +17,11 @@ import { featureOpen } from '../src/data/ladder';
 import { newGame, type GameState } from '../src/core/state';
 import { COMPONENTS, ringOf } from '../src/data/components';
 import { PERKS } from '../src/data/perks';
+import { RPERKS } from '../src/data/remnants';
+import { STARS, starsUnlocked } from '../src/data/stars';
+import { buyRPerk, canSupernova, remnantGain, remnantOf, supernova } from '../src/core/supernova';
+import { bestFreeze, freezeFlood } from '../src/core/rprocess';
+import { CHANDRA, coreMass } from '../src/core/rules';
 import { SCIENTISTS } from '../src/data/scientists';
 import { fmtEnergy, fmtTime } from '../src/core/format';
 
@@ -92,6 +97,7 @@ function decide(s: GameState, rate: number): void {
   for (const sc of SCIENTISTS) levelScientist(s, sc.id);
   // once beam steering is open, a player spends a minute tuning the loop (not perfectly)
   if (steeringOpen(s) && s.pid.kp === 1 && s.pid.ki === 0) setPid(s, { kp: 2.5, ki: 0.9, kd: 0.8 });
+  if (featureOpen(s, 'rods') && s.rodPid.kp === 1 && s.rodPid.ki === 0) setPid(s, { kp: 3, ki: 0.9, kd: 0.5 }, 'rods');
   // the s-process: a player re-aims at the next element after each find (until the Exposure
   // Controller does it), and now and then seals the long-lived branch isotopes into the Hot Cell
   if (sproOpen(s)) {
@@ -168,6 +174,27 @@ function spendStardust(s: GameState): void {
   }
 }
 
+/** Remnant Mass: the trunk first, then the cheapest open perk, until nothing is affordable. */
+function spendRemnant(s: GameState): void {
+  for (let k = 0; k < 200; k++) {
+    const opts = RPERKS.filter((p) => (s.rperks[p.id] ?? 0) < p.max)
+      .sort((a, b) => (a.branch === 'trunk' ? 0 : 1) - (b.branch === 'trunk' ? 0 : 1) || a.cost(s.rperks[a.id] ?? 0) - b.cost(s.rperks[b.id] ?? 0));
+    if (!opts.some((p) => buyRPerk(s, p.id))) break;
+  }
+}
+
+/**
+ * The star a player picks at a collapse once polonium is in: a massive one, so the run can end in a
+ * supernova. Alternates neutron stars and black holes to open both remnant branches.
+ */
+function novaStar(s: GameState): string | undefined {
+  if (!s.discovered.includes('Po') || !featureOpen(s, 'starpick')) return undefined;
+  const open = STARS.slice(0, starsUnlocked(s.collapses + 1)).map((x) => x.id).filter((id) => remnantOf(id));
+  if (!open.length) return undefined;
+  const want = s.supernovae % 2 === 0 ? 'bh' : 'ns';
+  return [...open].reverse().find((id) => remnantOf(id) === want) ?? open[open.length - 1];
+}
+
 /**
  * multi: keep collapsing whenever Stardust per hour of the run has peaked (the usual prestige
  * rule of thumb), spending Stardust on perks each time. Used to pace Phase 2 across many runs.
@@ -229,12 +256,37 @@ export function simulate(opts: { from?: GameState; active?: boolean; lock?: bool
       if (d && d.sym === sMark.sym && f - sMark.f > 0.02) lastFind = Math.max(lastFind, t - 10 * 60);
       sMark = { sym: d?.sym ?? '', f };
     }
-    if (opts.multi && canCollapse(s) && t % 30 === 0) {
+    // a supernova's flood: start it at once and freeze at the best moment (the Controller does it later)
+    if (s.flood) {
+      s.flood.on = true;
+      if (s.flood.t >= bestFreeze(s.flood.k)) {
+        const r = freezeFlood(s);
+        if (r) say(log, `${fmtTime(t).padStart(8)}  FREEZE-OUT R=${r.R.toFixed(0)} actinides ${JSON.stringify(Object.fromEntries(Object.entries(s.act).map(([k, v]) => [k, Number((v as number).toExponential(2))])))}`);
+      }
+    }
+    if (opts.multi && t % 30 === 0 && canSupernova(s)) {
+      const runT = s.time;
+      const g = remnantGain(s);
+      if (runT > 30 * 60 && t - lastFind > 20 * 60 && (g >= Math.max(1, s.totalRemnantMass * 0.5) || runT > 12 * 3600)) {
+        const star = s.star;
+        const r = supernova(s, novaStar(s));
+        if (r) {
+          runs.push({ t, gain: r.gain, len: runT, reached: s.discovered[s.discovered.length - 1] });
+          say(log, `${fmtTime(t).padStart(8)}  SUPERNOVA #${s.supernovae} of ${star} after ${fmtTime(runT)} +${r.gain} RM (total ${s.totalRemnantMass}) ${r.remnant.k} → ${s.star}`);
+          spendRemnant(s);
+          spendStardust(s);
+          continue;
+        }
+      }
+    }
+    // with polonium in, a player on a massive star holds the collapse until the core is ready to go supernova
+    const holdForNova = s.discovered.includes('Po') && !!remnantOf(s.star) && coreMass(s) < CHANDRA && s.time < 30 * 3600;
+    if (opts.multi && !holdForNova && canCollapse(s) && t % 30 === 0) {
       const runT = s.time;
       const g = stardustGain(s);
       // a player collapses once progress stalls and the gain is a real step up
       if (s.collapses < MAX_COLLAPSES && runT > 30 * 60 && t - lastFind > 20 * 60 && (g >= Math.max(5, s.totalStardust * 0.6) || (runT > (sproOpen(s) ? 7 : 4) * 3600 && g >= s.totalStardust * 0.25)) || (sproOpen(s) && runT > 12 * 3600 && g >= s.totalStardust * 0.25)) {
-        const got = collapse(s);
+        const got = collapse(s, novaStar(s));
         collapseInfo ??= { t, gain: got };
         runs.push({ t, gain: got, len: runT, reached: s.discovered[s.discovered.length - 1] });
         say(log, `${fmtTime(t).padStart(8)}  COLLAPSE #${s.collapses} after ${fmtTime(runT)} +${got} stardust (total ${s.totalStardust}) last found ${s.discovered[s.discovered.length - 1]}${sproOpen(s) ? ` captures ${(s.stats.captures - capAt).toExponential(1)}` : ''}`);
