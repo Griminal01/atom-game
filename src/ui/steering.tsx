@@ -3,6 +3,7 @@ import { FOCUS_MAX, HOLD_BEST, PID_RANGE, focusMult, holdDrift, steeringOpen, st
 import { RUNG, nextRung } from '../data/ladder';
 import { game } from '../game';
 import { LockedTeaser } from './star';
+import { Why } from './explain';
 
 /**
  * Beam steering on the Collider tab: how far the orbit has drifted, what centring is worth,
@@ -24,7 +25,7 @@ export function SteeringCard() {
     <div class="steer-card">
       <div class="row">
         <div class="grow">
-          <div class="st-k">Beam steering</div>
+          <div class="st-k">Beam steering<Why id="steering" /></div>
           <div class="st-v">
             Orbit <b class="num" style={{ color: off < 15 ? 'var(--mint)' : off < 50 ? 'var(--text)' : 'var(--amber)' }}>{off}%</b> off centre
             <span class="dot-sep">·</span>focus <b class="num">×{f.toFixed(2)}</b> lumi

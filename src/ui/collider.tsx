@@ -7,6 +7,7 @@ import { IconBolt } from './icons';
 import { AutoChip } from './lab';
 import { tutStep } from '../core/tutorial';
 import { SteeringCard } from './steering';
+import { Why } from './explain';
 
 /** During the guided start, which slots the current step is about. */
 function guideWants(sl: { t: string } | null): boolean {
@@ -51,7 +52,7 @@ export function ColliderPanel() {
     <>
       <div class="sec-h">
         <div>
-          <h2>{two ? 'Accelerator Complex' : 'Collider Ring'}</h2>
+          <h2>{two ? 'Accelerator Complex' : 'Collider Ring'}<Why id="ring" /></h2>
           <div class="sub">{two ? 'Booster → Synchrotron. Tap a slot here or on a ring.' : 'Tap a slot here or on the ring. Neighbours matter.'}</div>
         </div>
         {m.autoUpgrade && <AutoChip k="autoUpgrade" label="Auto" />}

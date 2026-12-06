@@ -641,3 +641,18 @@ textarea { width: 100%; height: 90px; border-radius: 12px; background: rgba(0, 0
 .br-split .d { background: #ff5cc8; }
 .btn.sm { height: 30px; padding: 0 12px; font-size: 12px; }
 .hot-cell { border-color: rgba(255, 177, 77, 0.45); }
+
+/* ---------------- How it works guides ---------------- */
+.xp-stage { margin: 8px -6px 4px; border-radius: 14px; background: radial-gradient(120% 100% at 50% 40%, rgba(40, 52, 120, 0.45), rgba(5, 6, 15, 0.6)); border: 1px solid var(--line); overflow: hidden; }
+.xp-svg { display: block; width: 100%; height: auto; aspect-ratio: 300 / 170; }
+.xp-t { font-family: var(--display); }
+.modal .lead.xp-cap { font-size: 13.5px; color: var(--text); min-height: 4.4em; margin: 8px 2px 4px; }
+.why { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line-2); color: var(--cyan); font-family: var(--display); font-weight: 700; font-size: 12px; background: rgba(92, 225, 255, 0.08); vertical-align: middle; margin-left: 6px; flex: none; position: relative; }
+.why::after { content: ''; position: absolute; inset: -10px; } /* a 42px touch target */
+.why:active { background: rgba(92, 225, 255, 0.25); }
+.xp-list .xp-item { grid-template-columns: 36px 1fr; width: 100%; text-align: left; }
+.xp-item b { display: block; font-family: var(--display); font-size: 14px; }
+.xp-item .sub { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.xp-play { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: rgba(92, 225, 255, 0.12); color: var(--cyan); font-size: 13px; border: 1px solid var(--line-2); }
+.xp-item.locked { opacity: 0.5; }
+.xp-item.locked .xp-play { color: var(--dim); background: none; }

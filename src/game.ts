@@ -30,6 +30,7 @@ import * as St from './core/steering';
 import * as Sp from './core/sprocess';
 import { applyUpdate, initUpdates } from './platform/update';
 import * as X from './core/experiments';
+import { markExplained, pendingExplainers } from './core/explainers';
 import type { LabResult } from './core/experiments';
 
 export type Tab = 'reactor' | 'collider' | 'lab' | 'chart' | 'table' | 'cosmos';
@@ -43,7 +44,8 @@ export type Modal =
   | { k: 'collapse' }
   | { k: 'collapsed'; gain: number }
   | { k: 'labStart'; kind: 'exp' | 'daily'; id: string }
-  | { k: 'labDone'; result: LabResult };
+  | { k: 'labDone'; result: LabResult }
+  | { k: 'explain'; id: string; beat: number };
 
 export interface Toast { id: number; text: string; sub?: string; color?: string; action?: { label: string; fn: () => void }; icon?: 'trophy'; tap?: () => void }
 
@@ -74,7 +76,7 @@ class Game {
   /** the reaction card expanded to full detail while cards are compact */
   cardOpen = signal<string | null>(null);
   /** which page the Table tab shows */
-  awardsTab = signal<'table' | 'awards' | 'stats'>('table');
+  awardsTab = signal<'table' | 'awards' | 'stats' | 'guides'>('table');
   /** which ring the Collider panel shows (0 Booster, 1 Synchrotron) */
   ringView = signal(0);
   modal = signal<Modal | null>(null);
@@ -111,6 +113,8 @@ class Game {
   private toastId = 0;
   private modalQueue: Modal[] = [];
   private cinematic = false;
+  /** next time (performance.now) a first-time guide may show */
+  private explainAt = 4000;
   private lastTap = 0;
 
   async start(host: HTMLElement): Promise<void> {
@@ -188,6 +192,7 @@ class Game {
     }
     if (steps > 0) {
       this.checkGuide();
+      this.checkExplainers();
       this.pushView();
       this.bump();
     }
@@ -703,6 +708,7 @@ class Game {
     const m = this.modal.value;
     if (m?.k === 'intro') { this.s.seenIntro = true; saveGame(this.s); }
     this.modal.value = this.modalQueue.shift() ?? null;
+    this.explainAt = Math.max(this.explainAt, performance.now() + 2500); // a breath between pop-ups
     if (!this.modal.value && this.zoomHold) this.revealSynchrotron();
   }
 
@@ -723,6 +729,36 @@ class Game {
   }
 
   private openAwards(): void { this.awardsTab.value = 'awards'; this.openTab('table'); }
+  openGuides(): void { this.awardsTab.value = 'guides'; this.openTab('table'); }
+
+  /** Play a "How it works" guide (and count it as seen). */
+  explain(id: string): void {
+    markExplained(this.s, [id]);
+    if (this.modal.value?.k === 'explain') this.modal.value = { k: 'explain', id, beat: 0 };
+    else this.showModal({ k: 'explain', id, beat: 0 });
+    synth.buy();
+    this.bump();
+  }
+
+  /**
+   * Show a guide the first time its mechanic turns up, once nothing else is on screen.
+   * An older save arriving with a backlog gets one toast pointing at the library instead
+   * of a string of guides back to back.
+   */
+  private checkExplainers(): void {
+    const now = performance.now();
+    if (now < this.explainAt) return;
+    this.explainAt = now + 1000;
+    if (this.modal.value || this.modalQueue.length || this.cinematic || this.hoyle.value) return;
+    const due = pendingExplainers(this.s);
+    if (!due.length) return;
+    if (due.length >= 3) {
+      markExplained(this.s, due.map((e) => e.id));
+      this.toast(`${due.length} new guides`, 'Animated explainers for the physics you’ve unlocked, in Table › Guides', '#5ce1ff', { label: 'OPEN', fn: () => this.openGuides() });
+      return;
+    }
+    this.explain(due[0].id);
+  }
 
   private achToast(n: number): void {
     this.toast(`${n} achievements earned`, `Energy +${Math.round(n * ACH_BONUS * 100)}% forever · tap to see`, '#ffd43b', undefined, { icon: 'trophy', tap: () => this.openAwards() });

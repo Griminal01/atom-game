@@ -83,6 +83,8 @@ export interface GameState {
   settings: Settings;
   stats: { taps: number; hoylePerfect: number; exotics: number; quenches: number; reactions: number; captures: number };
   seenIntro: boolean;
+  /** "How it works" guides already shown (they open from the library after) */
+  explained: string[];
   /** rings built (lifetime): 1 = Booster, 2 = + Synchrotron */
   rings: number;
   /** guided-start step reached (see core/tutorial.ts); TUT_DONE once finished */
@@ -183,6 +185,7 @@ export function newGame(now = Date.now()): GameState {
     settings: { sound: true, music: true, haptics: true, quality: 'high', buyMode: 1, autoBuy: true, autoUpgrade: true, autoResearch: true, fold: [], notation: 'std', reduceMotion: 'auto', cards: 'compact' },
     stats: { taps: 0, hoylePerfect: 0, exotics: 0, quenches: 0, reactions: 0, captures: 0 },
     seenIntro: false,
+    explained: [],
     tut: 0,
     expDone: {},
     daily: { best: 0, day: -1, dayBest: 0, history: [] },

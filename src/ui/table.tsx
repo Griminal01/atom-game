@@ -7,6 +7,7 @@ import { CATEGORY_COLOR, ELEMENTS, type Category } from '../data/elements';
 import { EXPERIMENTS } from '../core/experiments';
 import { game } from '../game';
 import { IconLock, IconTrophy } from './icons';
+import { Guides } from './explain';
 
 const LEGEND: [Category, string][] = [
   ['nonmetal', 'Non-metal'], ['noble', 'Noble gas'], ['alkali', 'Alkali'], ['alkaline', 'Alkaline earth'],
@@ -26,10 +27,12 @@ export function TablePanel() {
           Awards <span class="num" style={{ opacity: 0.7 }}>{s.achievements.length}/{ACHIEVEMENTS.length}</span>
         </button>
         <button class={page === 'stats' ? 'on' : ''} onClick={() => { game.awardsTab.value = 'stats'; }}>Stats</button>
+        <button class={page === 'guides' ? 'on' : ''} onClick={() => { game.awardsTab.value = 'guides'; }}>Guides</button>
       </div>
       {page === 'table' && <Elements />}
       {page === 'awards' && <Awards />}
       {page === 'stats' && <Stats />}
+      {page === 'guides' && <Guides />}
     </>
   );
 }

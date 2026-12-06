@@ -61,6 +61,7 @@ export function migrate(raw: Partial<GameState>): GameState {
   s.refine = { ...raw.refine };
   s.expDone = { ...raw.expDone };
   s.achievements = [...(raw.achievements ?? [])];
+  s.explained = Array.isArray(raw.explained) ? raw.explained.filter((x) => typeof x === 'string') : [];
   s.daily = { ...fresh.daily, ...raw.daily };
   s.lab = raw.lab ? { ...raw.lab, main: migrate(raw.lab.main) } : null;
   // Phase 3: a save that already found iron gets its Phase 3 rungs from its next collapse

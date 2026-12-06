@@ -10,6 +10,7 @@ import { ELEMENT_BY_SYM } from '../data/elements';
 import { STAR_BY_ID } from '../data/stars';
 import { game } from '../game';
 import { LockedTeaser } from './star';
+import { Why } from './explain';
 
 // chart frame: N across, Z up
 const N0 = 25, N1 = 129, Z0 = 24.5, Z1 = 85.5;
@@ -79,7 +80,7 @@ export function ChartPanel() {
     <>
       <div class="sec-h">
         <div>
-          <h2>Chart of Nuclides</h2>
+          <h2>Chart of Nuclides<Why id="sprocess" /></h2>
           <div class="sub">The s-process: capture → right, β⁻ decay ↖ up a row</div>
         </div>
         <button class={`chip zoom-chip ${zoom ? 'on' : ''}`} onClick={() => setZoom(!zoom)} aria-pressed={zoom}>{zoom ? 'Fit' : 'Zoom'}</button>
@@ -228,7 +229,7 @@ function Branches() {
   if (!rows.length) return null;
   return (
     <div class="nuc-branches">
-      <div class="lbl">Branch points</div>
+      <div class="lbl">Branch points{sealOpen && <Why id="hotcell" />}</div>
       {rows.map(({ st, i }) => {
         const b = st.branch!;
         const p = captureShare(b, nn);

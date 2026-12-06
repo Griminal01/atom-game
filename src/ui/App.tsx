@@ -18,6 +18,7 @@ import { ChartPanel } from './chart';
 import { HoyleGame } from './hoyle';
 import { LabBar } from './experiments';
 import { pillsOpen, tabOpen, tutStep, TUT_DONE } from '../core/tutorial';
+import { Why } from './explain';
 
 export function App() {
   game.version.value; // re-render on every sim step
@@ -219,7 +220,7 @@ function Pills() {
       <span class="pill">Lumi <b class="num">×{fmtNum(c.lumi, true)}</b></span>
       <span class={`pill ${c.ratio > 1 ? 'hot' : ''}`}>Heat <b class="num">{Math.round(c.ratio * 100)}%</b></span>
       {photoShare(s, m) > 0.02 && <span class="pill hot">Iron core <b class="num">−{Math.round(photoShare(s, m) * 100)}%</b></span>}
-      {s.combo > 0 && <span class="pill combo">Resonance <b class="num">×{(1 + s.combo * 0.02).toFixed(2)}</b></span>}
+      {s.combo > 0 && <span class="pill combo">Resonance <b class="num">×{(1 + s.combo * 0.02).toFixed(2)}</b><Why id="rhythm" /></span>}
       {s.buffs.filter((b) => b.until > s.time).map((b) => (
         <span class="pill buff" key={b.label}>{b.label} <b class="num">{fmtTime(b.until - s.time)}</b></span>
       ))}

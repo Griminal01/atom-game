@@ -12,6 +12,10 @@ import { nucleusDataUrl } from '../render/textures';
 import { IconBolt, IconLock } from './icons';
 import { AutoChip } from './lab';
 import { tutReactions, tutStep } from '../core/tutorial';
+import { Why } from './explain';
+
+/** Reactions with a "How it works" guide beside their name. */
+const CH_WHY: Partial<Record<string, string>> = { alpha3: 'hoyle', cno: 'cno', spall: 'spallation', n13c: 'sprocess', n22ne: 'sprocess' };
 
 export function ReactorPanel() {
   game.version.value;
@@ -100,7 +104,7 @@ function IronCore() {
     <div class={`card iron ${r >= 1 ? 'crit' : ''}`} style={{ '--accent': '#e8590c' }}>
       <div class="ico"><img src={nucleusDataUrl(26, 30, 7)} alt="" /></div>
       <div class="mid">
-        <div class="name">Iron Core <span class="num" style={{ color: r >= 1 ? 'var(--red)' : 'var(--muted)', fontWeight: 600 }}>{M.toFixed(2)} / {CHANDRA} M☉</span></div>
+        <div class="name">Iron Core<Why id="ironwall" /> <span class="num" style={{ color: r >= 1 ? 'var(--red)' : 'var(--muted)', fontWeight: 600 }}>{M.toFixed(2)} / {CHANDRA} M☉</span></div>
         <div class="eq wrap">Iron is nuclear ash: the most tightly bound nucleus. Fusing it gives nothing back.</div>
         <div class="core-bar"><i style={{ width: `${Math.min(1, r) * 100}%` }} /><b style={{ left: '100%' }} /></div>
         <div class="stat core-stat">
@@ -246,11 +250,12 @@ function ChannelCard({ def, nudge, advise }: { def: ChannelDef; nudge?: boolean;
         <div class="mid">
           <div class="name">
             <span class="nm">{def.name}</span>
+            {CH_WHY[def.id] && <Why id={CH_WHY[def.id]!} />}
             {isGoal && <span class="mk goal" title={`Next element: ${adv!.target}`}>★</span>}
             {isBest && <span class="mk best" title="Best value">⚡</span>}
           </div>
           <div class={`stat ${lvl === 0 ? 'dim' : ''}`}><span>{mainStat}</span></div>
-          {blocked ? <div class="warn bad">Beam too low: needs {barrier.toFixed(2)} MeV</div>
+          {blocked ? <div class="warn bad">Beam too low: needs {barrier.toFixed(2)} MeV<Why id="barrier" /></div>
             : starved ? <div class="warn">{def.side ? 'Side branch' : 'Input-starved'} · {Math.round((util ?? 0) * 100)}%</div>
             : <div class="mile"><i style={{ width: `${mileP * 100}%` }} /></div>}
         </div>
@@ -273,7 +278,7 @@ function ChannelCard({ def, nudge, advise }: { def: ChannelDef; nudge?: boolean;
         <span key={lvl} class={`lv num ${popping ? 'pop' : ''}`} style={{ borderColor: accent }}>Lv {lvl}</span>
       </div>
       <div class="mid">
-        <div class="name">{def.name}</div>
+        <div class="name">{def.name}{CH_WHY[def.id] && <Why id={CH_WHY[def.id]!} />}</div>
         <div class="eq">{def.eq}</div>
         {def.id === 'source' && lvl === 0 ? (
           <div class="stat"><span class="m">Fires bunches automatically: idle income</span></div>

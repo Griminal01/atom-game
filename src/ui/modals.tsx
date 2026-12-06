@@ -7,6 +7,7 @@ import { game, type Modal } from '../game';
 import { nucleusDataUrl } from '../render/textures';
 import { IconBolt, IconData, IconDust, IconQuark } from './icons';
 import { LabDone, LabStart } from './experiments';
+import { Explain } from './explain';
 import { applyUpdate, check as checkUpdate, fmtBuild, updateState } from '../platform/update';
 import { RUNG, rungsAt } from '../data/ladder';
 import { STARS, STAR_BY_ID, defaultStar, fmtTemp, starsUnlocked } from '../data/stars';
@@ -38,6 +39,7 @@ function Body({ m }: { m: Modal }) {
     case 'collapsed': return <Collapsed gain={m.gain} />;
     case 'labStart': return <LabStart kind={m.kind} id={m.id} />;
     case 'labDone': return <LabDone result={m.result} />;
+    case 'explain': return <Explain id={m.id} beat={m.beat} />;
   }
 }
 
