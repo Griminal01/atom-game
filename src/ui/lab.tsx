@@ -21,7 +21,7 @@ const GAP = 12;
 export function LabPanel() {
   game.version.value; // subscribe: hook-state components skip parent re-renders under @preact/signals
   const s = game.s;
-  const [view, setView] = useState<View>('tree');
+  const [view, setView] = useState<View>(() => { const v = game.labView; game.labView = null; return v ?? 'tree'; });
   const refineDot = refineUnlocked(s) && (REFINEMENTS.some((r) => refineCost(s, r.id) <= s.data) || paperCost(s.papers) <= s.data);
   const staffDot = SCIENTISTS.some((sc) => ((s.scientists[sc.id] ?? 0) === 0 ? scientistAvailable(s, sc.id) && s.quarks >= sc.recruitQuarks : (sc.max === undefined || s.scientists[sc.id] < sc.max) && s.data >= sc.levelCost(s.scientists[sc.id])));
   const treeDot = buyAllPreview(s).count > 0;
@@ -287,7 +287,7 @@ function StaffView() {
               </div>
               <div class="b">{sc.bio}</div>
               <div class="p">{lvl ? <>{sc.perk(lvl)} {!top && <span style={{ opacity: 0.6 }}>→ {sc.perk(lvl + 1)}</span>}</> : `Perk: ${sc.perk(1)}`}</div>
-              {sc.id === 'adams' && lvl > 0 && <div class="b" style={{ marginTop: '4px' }}>He works from the Collider tab.</div>}
+              {(sc.id === 'adams' || sc.id === 'ulam') && lvl > 0 && <div class="b" style={{ marginTop: '4px' }}>He works from the {sc.id === 'adams' ? 'Collider' : 'Reactor'} tab.</div>}
               {lvl === 0 ? (
                 <button class={`buy wide ${recruitOk ? 'ok' : ''}`} onClick={() => game.recruit(sc.id)}>
                   <span class="x">Recruit</span>

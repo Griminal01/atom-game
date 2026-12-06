@@ -98,9 +98,9 @@ function decide(s: GameState, rate: number): void {
       break;
     }
   }
-  // John Adams only saves taps (the bot never tires of them): his quarks stay with the calibration
-  for (const sc of SCIENTISTS) if (sc.id !== 'adams') recruitScientist(s, sc.id);
-  for (const sc of SCIENTISTS) if (sc.id !== 'adams') levelScientist(s, sc.id);
+  // John Adams and Stanisław Ulam only save taps and thought (the bot never tires of them): his quarks stay with the calibration
+  for (const sc of SCIENTISTS) if (sc.id !== 'adams' && sc.id !== 'ulam') recruitScientist(s, sc.id);
+  for (const sc of SCIENTISTS) if (sc.id !== 'adams' && sc.id !== 'ulam') levelScientist(s, sc.id);
   // once beam steering is open, a player spends a minute tuning the loop (not perfectly)
   if (steeringOpen(s) && s.pid.kp === 1 && s.pid.ki === 0) setPid(s, { kp: 2.5, ki: 0.9, kd: 0.8 });
   if (featureOpen(s, 'rods') && s.rodPid.kp === 1 && s.rodPid.ki === 0) setPid(s, { kp: 3, ki: 0.9, kd: 0.5 }, 'rods');

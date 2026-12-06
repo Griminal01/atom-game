@@ -183,7 +183,7 @@ export function publishPaper(s: GameState): string | null {
 }
 
 /**
- * A scientist joins once their element has been discovered (ever). Bethe and Hoyle (no unlock
+ * A scientist joins once their element has been discovered (ever). Bethe, Hoyle and Ulam (no unlock
  * element) found the lab; everyone else arrives with the Collaboration on the Star Ladder.
  */
 export function scientistAvailable(s: GameState, id: string): boolean {

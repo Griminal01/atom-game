@@ -30,6 +30,7 @@ export interface Settings {
   haptics: boolean;
   quality: 'low' | 'med' | 'high';
   buyMode: 1 | 10 | 0; // 0 = max
+  advisorAim: 'energy' | 'element'; // Stanisław Ulam Lv 4: what his buying aims at
   autoRebuild: boolean; // John Adams Lv 2: rebuild the blueprint after each collapse
   /** automation switches; only matter once the matching research is owned */
   autoBuy: boolean;
@@ -229,7 +230,7 @@ export function newGame(now = Date.now()): GameState {
     exoticAt: 150,
     rng: (now % 2147483646) + 1,
     lastSeen: now,
-    settings: { sound: true, music: true, haptics: true, quality: 'high', buyMode: 1, autoBuy: true, autoUpgrade: true, autoRebuild: true, autoResearch: true, fold: [], notation: 'std', reduceMotion: 'auto', cards: 'compact' },
+    settings: { sound: true, music: true, haptics: true, quality: 'high', buyMode: 1, autoBuy: true, autoUpgrade: true, autoRebuild: true, advisorAim: 'energy', autoResearch: true, fold: [], notation: 'std', reduceMotion: 'auto', cards: 'compact' },
     stats: { taps: 0, hoylePerfect: 0, exotics: 0, quenches: 0, reactions: 0, captures: 0 },
     seenIntro: false,
     explained: [],

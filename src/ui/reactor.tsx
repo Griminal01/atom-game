@@ -8,7 +8,7 @@ import {
   barrierOf, beamCurrent, channelCapacity, channelCost, CHANDRA, coreBonus, coreMass, photoShare, colliderStats, computeMods, discoveryMult, maxAffordable,
   MILESTONE_EVERY, nextMilestone,
 } from '../core/rules';
-import { CHANNELS, ERAS, type ChannelDef } from '../data/channels';
+import { CHANNEL_BY_ID, CHANNELS, ERAS, type ChannelDef, type ChannelId } from '../data/channels';
 import { ISOTOPES, ISO_LIST, type Iso } from '../data/isotopes';
 import { game } from '../game';
 import { nucleusDataUrl } from '../render/textures';
@@ -68,6 +68,7 @@ export function ReactorPanel() {
           {stocks.map((k) => <IsoChip key={k} iso={k} n={s.stocks[k]} />)}
         </div>
       )}
+      {!guided && <UlamBar />}
       {ERAS.map((era) => {
         const list = CHANNELS.filter((c) => c.era === era.id && shown.has(c.id));
         if (!list.length) return null;
@@ -348,6 +349,52 @@ function ChannelCard({ def, nudge, advise }: { def: ChannelDef; nudge?: boolean;
         </div>
       </div>
       <BuyButton def={def} ok={ok} wait={wait} lvl={lvl} count={count} cost={cost} fill={fill} nudge={nudge} />
+    </div>
+  );
+}
+
+/** Stanisław Ulam on the Reactor tab: a pointer to him before he joins, his buttons after. */
+function UlamBar() {
+  const s = game.s;
+  const lvl = s.scientists.ulam ?? 0;
+  if (lvl === 0) {
+    if (!s.discovered.includes('He') || s.lab) return null;
+    return (
+      <button class="ulam teaser" onClick={() => { game.labView = 'staff'; game.openTab('lab'); }}>
+        <span class="face">SU</span>
+        <span class="grow">Not sure what to buy? <b>Stanisław Ulam</b> can measure what each reaction is worth. Recruit him in the Lab for 5 quarks.</span>
+      </button>
+    );
+  }
+  if (lvl < 3) return null;
+  const aim = lvl >= 4 ? s.settings.advisorAim : 'energy';
+  const adv = game.advice;
+  const pick = aim === 'element' && adv.goal ? adv.goal : adv.best;
+  const p = game.plan;
+  const name = (id: ChannelId) => CHANNEL_BY_ID[id].name;
+  return (
+    <div class="ulam">
+      <div class="row ulam-row">
+        <span class="face">SU</span>
+        <button class={`btn ${pick ? 'on' : ''}`} onClick={() => game.buyBest()}>
+          Buy best {aim === 'element' ? '★' : '⚡'}{pick && <span class="s"> · {name(pick)}</span>}
+        </button>
+        {lvl >= 4 && (
+          <div class="seg">
+            <button class={aim === 'energy' ? 'on' : ''} onClick={() => game.setSetting('advisorAim', 'energy')}>⚡ Income</button>
+            <button class={aim === 'element' ? 'on' : ''} onClick={() => game.setSetting('advisorAim', 'element')}>★ {adv.target ?? 'Element'}</button>
+          </div>
+        )}
+      </div>
+      {p && p.ids.length > 0 && (
+        <div class="ulam-plan">
+          <div class="grow">
+            Plan: {p.ids.map(name).join(' → ')} for <b class="num">{fmtEnergy(p.cost)}</b>
+            {p.target && isFinite(p.etaNow) && <>. {p.target} in <b class="num">{fmtTime(p.etaNow)}</b>{isFinite(p.etaAfter) && p.etaAfter < p.etaNow * 0.995 && <> → <b class="num" style={{ color: 'var(--mint)' }}>{fmtTime(p.etaAfter)}</b></>}</>}.
+          </div>
+          <button class={`btn ${p.cost <= s.energy ? 'on' : ''}`} onClick={() => game.buyPlan()}>Buy plan</button>
+        </div>
+      )}
     </div>
   );
 }

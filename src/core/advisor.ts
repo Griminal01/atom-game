@@ -1,4 +1,5 @@
 import { CHANNELS, type ChannelId } from '../data/channels';
+import { buyChannel } from './actions';
 import { ringOf } from '../data/components';
 import { channelCost, channelUnlocked, colliderStats, computeMods, nextDiscovery, upgradeCost, upgradeMaxAffordable } from './rules';
 import { emptyResult, produce } from './sim';
@@ -132,4 +133,90 @@ export function adviseParts(s: GameState, mode: 1 | 10 | 0 = 1): PartsAdvice {
     if (payback < bestPay) { bestPay = payback; best = i; }
   });
   return { base, per, best };
+}
+
+// ------------------------------------------------------------------ Stanisław Ulam
+
+/** What Ulam's buying aims at: income, or the next element. */
+export type Aim = 'energy' | 'element';
+
+/**
+ * Which reaction to buy next, from a piece of advice: the shortest payback for
+ * income, or the most next-element atoms per eV spent when chasing an element (falling
+ * back to payback when nothing speeds the element up). Each level's gain is taken as
+ * the advice measured it, while its price is today's: so a reaction drops down the
+ * order as it gets dearer. `built` limits the pick to reactions already running.
+ */
+export function pickBuy(s: GameState, a: Advice, aim: Aim, built: boolean, budget = s.energy, m = computeMods(s)): ChannelId | undefined {
+  let pick: ChannelId | undefined;
+  let best = -Infinity;
+  let goalPick: ChannelId | undefined;
+  let goalBest = 0;
+  for (const def of CHANNELS) {
+    const p = a.per[def.id];
+    if (!p || !channelUnlocked(s, def.id, m) || (built && s.channels[def.id] <= 0)) continue;
+    const cost = channelCost(s, def.id, m, 1);
+    if (cost > budget) continue;
+    if (p.gain > 0 && -cost / p.gain > best) { best = -cost / p.gain; pick = def.id; }
+    if (p.goal > 0 && p.goal / cost > goalBest) { goalBest = p.goal / cost; goalPick = def.id; }
+  }
+  return aim === 'element' && goalPick ? goalPick : pick;
+}
+
+/** Buy by the advice until the budget or `max` buys run out. Returns levels bought. */
+export function buyByAdvice(s: GameState, a: Advice, aim: Aim, built: boolean, reserve = 0, max = 100): number {
+  let n = 0;
+  for (; n < max; n++) {
+    const m = computeMods(s);
+    const id = pickBuy(s, a, aim, built, s.energy * (1 - reserve), m);
+    if (!id || !buyChannel(s, id, 1)) break;
+  }
+  return n;
+}
+
+export interface Plan {
+  /** the next buys, in order */
+  ids: ChannelId[];
+  cost: number;
+  /** element the plan is timed against, and its arrival in seconds now and after the plan */
+  target?: string;
+  etaNow: number;
+  etaAfter: number;
+}
+
+/** Ulam's plan: his next few buys, what they cost together, and how they move the next element. */
+export function planBuys(s: GameState, a: Advice, aim: Aim, k = 3): Plan {
+  const sb = sandbox(s);
+  sb.energy = Infinity;
+  const ids: ChannelId[] = [];
+  let cost = 0;
+  const m = computeMods(s);
+  for (let i = 0; i < k; i++) {
+    const id = pickBuy(sb, a, aim, false, Infinity, m);
+    if (!id) break;
+    cost += channelCost(sb, id, m, 1);
+    sb.channels[id] += 1;
+    ids.push(id);
+  }
+  const d = nextDiscovery(s);
+  const left = d ? Math.max(0, d.threshold - (s.made[d.sym] ?? 0)) : 0;
+  const after = ids.length && a.target ? runRate(sb, a.target).g : 0;
+  const etaNow = a.baseGoal && a.baseGoal > 0 ? left / a.baseGoal : Infinity;
+  return { ids, cost, target: a.target, etaNow, etaAfter: after > 0 ? left / after : Infinity };
+}
+
+/**
+ * Advice for the automation pass, kept between passes: a fresh measurement costs a
+ * few dozen short reactor runs, too much for every second (and far too much for an
+ * offline catch-up), and gains move slowly. Refreshed when stale or when the target
+ * element changes.
+ */
+const cache = new WeakMap<GameState, { t: number; target?: string; a: Advice }>();
+export function cachedAdvice(s: GameState, maxAge: number): Advice {
+  const c = cache.get(s);
+  const target = nextDiscovery(s)?.sym;
+  if (c && s.time >= c.t && s.time - c.t < maxAge && c.target === target) return c.a;
+  const a = adviseBuys(s);
+  cache.set(s, { t: s.time, target, a });
+  return a;
 }

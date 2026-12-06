@@ -748,3 +748,15 @@ textarea { width: 100%; height: 90px; border-radius: 12px; background: rgba(0, 0
 .part-adv .best b { color: var(--gold); }
 .part-adv .btn { height: 44px; flex: none; font-size: 12px; }
 .mini.best-buy::after { content: '★'; position: absolute; right: 3px; bottom: 1px; font-size: 9px; color: var(--gold); }
+
+/* Stanisław Ulam on the Reactor tab */
+.ulam { --c: #ffa94d; padding: 8px 10px; border-radius: 14px; background: var(--panel-2); border: 1px solid color-mix(in srgb, var(--c) 35%, var(--line)); margin: 0 0 10px; }
+.ulam .face { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; font-family: var(--display); font-weight: 700; font-size: 11px; color: #05060f; background: radial-gradient(circle at 35% 30%, #fff, var(--c) 60%, #000 140%); box-shadow: 0 0 10px var(--c); }
+.ulam.teaser { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; font-size: 12px; color: var(--dim); line-height: 1.35; }
+.ulam.teaser b { color: var(--c); }
+.ulam .ulam-row { gap: 8px; align-items: center; flex-wrap: wrap; }
+.ulam .ulam-row > .btn { height: 34px; font-size: 12px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ulam .ulam-row .btn .s { color: var(--muted); font-weight: 500; }
+.ulam .ulam-row .seg button { font-size: 11px; padding: 0 8px; }
+.ulam .ulam-plan { display: flex; gap: 8px; align-items: center; margin-top: 8px; font-size: 12px; color: var(--dim); line-height: 1.4; }
+.ulam .ulam-plan .btn { height: 32px; flex: none; font-size: 12px; }

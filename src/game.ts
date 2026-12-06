@@ -14,7 +14,7 @@ import {
 } from './core/rules';
 import { applyOffline, type OfflineReport } from './core/save';
 import { step, type AutoReport } from './core/auto';
-import { adviseBuys, adviseParts, type Advice, type PartsAdvice } from './core/advisor';
+import { adviseBuys, adviseParts, buyByAdvice, planBuys, type Advice, type PartsAdvice, type Plan } from './core/advisor';
 import * as Eng from './core/engineer';
 import { type ExoticKind, type SimEvent, type TickResult } from './core/sim';
 import { RESEARCH_BY_ID } from './data/research';
@@ -113,6 +113,10 @@ class Game {
   /** what one more level of each reaction is worth, refreshed every couple of seconds */
   advice: Advice = { base: 0, per: {} };
   private adviceAt = 0;
+  /** Lab view to open on the next visit (a pointer from another tab) */
+  labView: 'tree' | 'refine' | 'staff' | null = null;
+  /** Stanisław Ulam's plan (Lv 5) */
+  plan: Plan | null = null;
   /** what the next levels of each ring part are worth, refreshed while the Collider is open */
   parts: PartsAdvice = { base: 0, per: {} };
   private partsAt = 0;
@@ -221,11 +225,43 @@ class Game {
       saveGame(this.s);
     }
     if (Date.now() - this.dust.at > 1000) this.trackDust();
-    if (this.tab.value === 'reactor' && Date.now() - this.adviceAt > ADVICE_MS) {
-      this.adviceAt = Date.now();
-      this.advice = adviseBuys(this.s);
-    }
+    if (this.tab.value === 'reactor' && Date.now() - this.adviceAt > ADVICE_MS) this.refreshAdvice();
     if (this.tab.value === 'collider' && Date.now() - this.partsAt > ADVICE_MS) this.refreshParts();
+  }
+
+  /** Advice comes from Stanisław Ulam: none until he joins. */
+  private refreshAdvice(): void {
+    this.adviceAt = Date.now();
+    const lvl = computeMods(this.s).advisor;
+    const a = lvl >= 1 ? adviseBuys(this.s) : { base: 0, per: {} };
+    // the next-element step (★) comes at Lv 2
+    this.advice = lvl >= 2 ? a : { ...a, goal: undefined, baseGoal: undefined, target: undefined };
+    this.plan = lvl >= 5 ? planBuys(this.s, this.advice, this.s.settings.advisorAim) : null;
+  }
+
+  /** Ulam Lv 3: buy the best reaction (by his aim) again and again while the energy lasts. */
+  buyBest(): void {
+    const m = computeMods(this.s);
+    if (m.advisor < 3) return;
+    const n = buyByAdvice(this.s, this.advice, m.advisor >= 4 ? this.s.settings.advisorAim : 'energy', m.advisor < 5);
+    if (!n) { synth.denied(); return; }
+    synth.buy();
+    haptic.buy();
+    this.refreshAdvice();
+    this.pushView();
+    this.bump();
+  }
+
+  /** Ulam Lv 5: buy his plan, if it's affordable in full. */
+  buyPlan(): void {
+    const p = this.plan;
+    if (!p || !p.ids.length || p.cost > this.s.energy) { synth.denied(); return; }
+    for (const id of p.ids) A.buyChannel(this.s, id, 1);
+    synth.buy();
+    haptic.buy();
+    this.refreshAdvice();
+    this.pushView();
+    this.bump();
   }
 
   private refreshParts(): void {
@@ -699,6 +735,7 @@ class Game {
 
   recruit(id: string): void {
     if (!A.recruitScientist(this.s, id)) { synth.denied(); return; }
+    this.adviceAt = 0;
     synth.discovery();
     haptic.milestone();
     this.bump();
@@ -706,6 +743,7 @@ class Game {
 
   levelScientist(id: string): void {
     if (!A.levelScientist(this.s, id)) { synth.denied(); return; }
+    this.adviceAt = 0;
     synth.milestone();
     this.bump();
   }
@@ -1012,6 +1050,7 @@ class Game {
     if (k === 'haptics') setHaptics(v as boolean);
     if (k === 'quality') this.pushView();
     if (k === 'buyMode') this.partsAt = 0;
+    if (k === 'advisorAim') this.adviceAt = 0;
     if (k === 'reduceMotion') this.applyMotion();
     saveGame(this.s);
     this.bump();

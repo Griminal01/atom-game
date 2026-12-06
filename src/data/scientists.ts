@@ -30,6 +30,20 @@ export interface ScientistDef {
 
 export const SCIENTISTS: ScientistDef[] = [
   {
+    id: 'ulam', name: 'Stanisław Ulam', years: '1909–1984', title: 'Monte Carlo',
+    bio: 'Recovering from an illness in 1946, he wondered what the odds of winning a game of solitaire were, and realised it was quicker to deal a few hundred hands than to work it out. With von Neumann at Los Alamos that became the Monte Carlo method: run the experiment many times on paper and see what happens. He judges your reactions the same way.',
+    color: '#ffa94d', initials: 'SU', recruitQuarks: 5, max: 5,
+    levelCost: (l) => [0, 80, 400, 3000, 15000][l] ?? Infinity,
+    perk: (l) => [
+      'Marks the best-value reaction ⚡',
+      '⚡ + the fastest step to the next element ★',
+      '⚡ ★ + Buy best · auto-buy by payback',
+      '⚡ ★ + Buy best · auto-buy can chase ★',
+      '⚡ ★ + Buy best · chase · plans & builds new reactions',
+    ][Math.min(5, l) - 1],
+    apply: (m, l) => { m.advisor = Math.max(m.advisor, l); },
+  },
+  {
     id: 'bethe', name: 'Hans Bethe', years: '1906–2005', title: 'Stellar Energy',
     bio: 'Worked out in 1938–39 how stars shine: the pp-chain and the CNO cycle. Nobel Prize 1967.',
     color: '#5cc8ff', initials: 'HB', recruitQuarks: 10,

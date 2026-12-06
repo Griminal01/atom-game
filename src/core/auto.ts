@@ -11,6 +11,7 @@ import { tick, type TickOpts, type TickResult } from './sim';
 import type { GameState } from './state';
 import { advanceTutorial } from './tutorial';
 import { rebuildStep } from './engineer';
+import { buyByAdvice, cachedAdvice } from './advisor';
 
 /** Seconds between automation passes. */
 export const AUTO_EVERY = 1;
@@ -33,7 +34,7 @@ export function step(s: GameState, dt: number, opts: TickOpts = {}): TickResult 
   advanceTutorial(s);
   if (s.time >= s.autoAt) {
     s.autoAt = s.time + AUTO_EVERY;
-    const rep = automate(s, computeMods(s));
+    const rep = automate(s, computeMods(s), !!opts.offline);
     rep.hoyle = hoyle;
     if (rep.bought || rep.upgraded || rep.researched.length || hoyle || rep.placed || rep.rebuilt) res.auto = rep;
   } else if (hoyle) {
@@ -64,7 +65,11 @@ export function levelReactions(s: GameState, m: Mods, reserve = AUTO_RESERVE, ma
   return n;
 }
 
-export function automate(s: GameState, m: Mods): AutoReport {
+/** Sim seconds Ulam's auto-buy trusts its advice for: live, and while catching up offline. */
+export const ADVICE_AGE = 15;
+export const ADVICE_AGE_OFFLINE = 900;
+
+export function automate(s: GameState, m: Mods, offline = false): AutoReport {
   const rep: AutoReport = { bought: 0, upgraded: 0, researched: [], hoyle: false, placed: 0 };
   // John Adams places the blueprint first: a part placed is worth more than a level bought
   if (s.rebuild) {
@@ -78,7 +83,12 @@ export function automate(s: GameState, m: Mods): AutoReport {
       rep.researched.push(next.id);
     }
   }
-  if (m.autoBuy && s.settings.autoBuy) rep.bought += levelReactions(s, m);
+  if (m.autoBuy && s.settings.autoBuy) {
+    // Stanisław Ulam (Lv 3+) buys by measured payback instead of lowest level first
+    rep.bought += m.advisor >= 3
+      ? buyByAdvice(s, cachedAdvice(s, offline ? ADVICE_AGE_OFFLINE : ADVICE_AGE), m.advisor >= 4 ? s.settings.advisorAim : 'energy', m.advisor < 5, AUTO_RESERVE, 40)
+      : levelReactions(s, m);
+  }
   if (m.autoUpgrade && s.settings.autoUpgrade) {
     for (let k = 0; k < 12; k++) {
       const budget = s.energy * (1 - AUTO_RESERVE);
