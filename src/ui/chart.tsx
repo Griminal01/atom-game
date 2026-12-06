@@ -167,6 +167,7 @@ function Intro() {
 }
 
 function AimStrip({ aim, next, auto }: { aim: number; next: number; auto: boolean }) {
+  game.version.value; // hook component reading game state: subscribe directly
   const s = game.s;
   const open = featureOpen(s, 'autoaim');
   const ref = useRef<HTMLDivElement>(null);

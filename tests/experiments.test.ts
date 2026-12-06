@@ -59,6 +59,16 @@ describe('experiments', () => {
     expect(computeMods(out.main).barrier).toBeLessThan(computeMods(veteran()).barrier);
   });
 
+  it('keeps Hot Cell seals made inside the experiment', () => {
+    const main = veteran();
+    main.hot = { Tc99: 5 };
+    const lab = startExperiment(main, 'cold')!;
+    lab.hot = { Tc99: 9, Pm147: 3 };
+    const out = endLab(lab)!;
+    expect(out.main.hot.Tc99).toBe(9);
+    expect(out.main.hot.Pm147).toBe(3);
+  });
+
   it('a timed experiment fails when the clock runs out', () => {
     const lab = startExperiment(veteran(), 'sprint')!;
     lab.time = 40 * 60 + 1;

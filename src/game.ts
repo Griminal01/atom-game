@@ -93,7 +93,11 @@ class Game {
   private openTabs = new Set<Tab>();
 
   /** smoothed rates for display */
-  rate = { energy: 0, data: 0, photo: 0, decay: 0, neutrons: 0, used: 0, feed: 0, nn: 8, heat: 0, reactions: {} as Partial<Record<ChannelId, number>>, util: {} as Partial<Record<ChannelId, number>> };
+  rate = Game.freshRate();
+
+  private static freshRate() {
+    return { energy: 0, data: 0, photo: 0, decay: 0, neutrons: 0, used: 0, feed: 0, nn: 8, heat: 0, reactions: {} as Partial<Record<ChannelId, number>>, util: {} as Partial<Record<ChannelId, number>> };
+  }
   /** what one more level of each reaction is worth, refreshed every couple of seconds */
   advice: Advice = { base: 0, per: {} };
   private adviceAt = 0;
@@ -342,6 +346,8 @@ class Game {
 
   /** Hand the aim to the Exposure Controller, or take it back. */
   setAutoAim(on: boolean): void {
+    // switching off holds the aim where the controller had it, rather than following on
+    if (!on) this.s.spro.aim = Sp.aimStation(this.s, computeMods(this.s));
     this.s.spro.auto = on;
     if (on) this.s.spro.aim = -1;
     this.bump();
@@ -605,6 +611,10 @@ class Game {
     const gain = A.collapse(this.s, nextStar);
     if (!gain) return;
     this.modal.value = null;
+    // the old run's income would otherwise linger in the HUD for several seconds
+    this.rate = Game.freshRate();
+    this.slot.value = null;
+    this.moveFrom.value = null;
     synth.collapse();
     haptic.discovery();
     this.renderer.burstFx(0xffe8a3);
@@ -641,14 +651,23 @@ class Game {
 
   private swapState(next: GameState): void {
     this.s = next;
-    this.rate = { energy: 0, data: 0, photo: 0, decay: 0, neutrons: 0, used: 0, feed: 0, nn: 8, heat: 0, reactions: {}, util: {} };
-    this.slot.value = null;
-    this.moveFrom.value = null;
-    this.renderer.setRings(this.s.rings, false);
+    this.resetView();
     this.openTab('reactor');
     saveGame(this.s);
     this.pushView();
     this.bump();
+  }
+
+  /**
+   * A different run is on screen (collapse, experiment, import): drop the old run's smoothed
+   * rates, selection and ring count, and take its open tabs as given rather than announcing them.
+   */
+  private resetView(): void {
+    this.rate = Game.freshRate();
+    this.slot.value = null;
+    this.moveFrom.value = null;
+    this.renderer.setRings(this.s.rings, false);
+    for (const t of TAB_ORDER) if (tabOpen(this.s, t)) this.openTabs.add(t);
   }
 
   // ------------------------------------------------------------- discovery & modals
@@ -789,6 +808,8 @@ class Game {
 
   importSave(state: GameState): void {
     this.s = state;
+    this.s.lastSeen = Date.now();
+    this.resetView();
     saveGame(this.s);
     this.pushView();
     this.bump();

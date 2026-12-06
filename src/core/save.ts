@@ -29,6 +29,19 @@ const MIGRATIONS: Record<number, (raw: Record<string, unknown>) => void> = {
   // 1: (raw) => { ... } — first entry lands with Phase 2
 };
 
+/** Keeps only finite, non-negative numbers: a NaN or Infinity in a save would spread through every rate. */
+function counts<T extends Record<string, unknown>>(m: T | undefined, positive = false): T {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(m ?? {})) if (typeof v === 'number' && Number.isFinite(v) && (positive ? v > 0 : v >= 0)) out[k] = v;
+  return out as T;
+}
+
+/** A field that should be a number but isn't finite falls back to the fresh game's value. */
+function finiteFrom<T extends object>(target: T, fresh: T): void {
+  const t = target as Record<string, unknown>;
+  for (const [k, v] of Object.entries(fresh)) if (typeof v === 'number' && !(typeof t[k] === 'number' && Number.isFinite(t[k]))) t[k] = v;
+}
+
 export function migrate(raw: Partial<GameState>): GameState {
   for (let v = raw.v ?? 1; v < SAVE_VERSION; v++) MIGRATIONS[v]?.(raw as Record<string, unknown>);
   const fresh = newGame();
@@ -36,13 +49,15 @@ export function migrate(raw: Partial<GameState>): GameState {
   if (raw.tut === undefined) s.tut = TUT_DONE; // saves from before the guided start skip it
   if (s.discovered.includes('Ne')) s.rings = Math.max(s.rings, 2);
   if (!STAR_BY_ID[raw.star ?? '']) s.star = defaultStar(s.collapses); // saves from before star classes
-  s.stocks = { ...fresh.stocks, ...raw.stocks };
-  s.channels = { ...fresh.channels, ...raw.channels };
+  finiteFrom(s, fresh);
+  s.stocks = { ...fresh.stocks, ...counts(raw.stocks) };
+  s.channels = { ...fresh.channels, ...counts(raw.channels) };
   s.settings = { ...fresh.settings, ...raw.settings };
   s.stats = { ...fresh.stats, ...raw.stats };
+  finiteFrom(s.stats, fresh.stats);
   s.pid = { ...fresh.pid, ...raw.pid };
   if (!Number.isFinite(s.orbit)) s.orbit = 0;
-  s.made = { ...raw.made };
+  s.made = counts(raw.made);
   s.refine = { ...raw.refine };
   s.expDone = { ...raw.expDone };
   s.achievements = [...(raw.achievements ?? [])];
@@ -56,8 +71,8 @@ export function migrate(raw: Partial<GameState>): GameState {
     const a = raw.spro?.[k];
     s.spro[k] = sp[k].map((_, i) => (a && Number.isFinite(a[i]) ? a[i] : 0));
   }
-  s.hot = { ...raw.hot };
-  s.bmade = { ...raw.bmade };
+  s.hot = counts(raw.hot, true);
+  s.bmade = counts(raw.bmade);
   if (!Number.isFinite(s.metal)) s.metal = 0;
   // rings can grow between versions: pad with empty slots, never drop built ones
   s.slots = [...(raw.slots ?? fresh.slots)];

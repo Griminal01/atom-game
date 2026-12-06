@@ -274,6 +274,8 @@ export function endLab(s: GameState, now = Date.now()): { main: GameState; resul
   for (const k of Object.keys(s.made)) main.made[k] = Math.max(main.made[k] ?? 0, s.made[k]);
   main.rings = Math.max(main.rings, s.rings);
   for (const k of Object.keys(s.bmade)) main.bmade[k] = Math.max(main.bmade[k] ?? 0, s.bmade[k]);
+  // isotopes sealed in the Hot Cell during the experiment are kept (both copies decayed alike)
+  for (const k of Object.keys(s.hot)) main.hot[k] = Math.max(main.hot[k] ?? 0, s.hot[k]);
   if (main.ironAt < 0 && main.discovered.includes('Fe')) main.ironAt = main.collapses;
   main.quarks += Math.max(0, s.quarks - L.quarks0);
   main.lifetimeEnergy += s.runEnergy;
