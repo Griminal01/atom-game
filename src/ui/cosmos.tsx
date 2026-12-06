@@ -9,6 +9,9 @@ import { ExperimentsView } from './experiments';
 import { labsOpen } from '../core/experiments';
 import { LadderTrack, StarLine } from './star';
 import { Why } from './explain';
+import { NovaCard, RemnantsView, IconRM } from './nova';
+import { featureOpen } from '../data/ladder';
+import { perkCost } from '../core/rules';
 
 /** Where this star's Stardust-per-minute sits against its best: collapse near the peak for the fastest climb. */
 function DustMeter() {
@@ -31,14 +34,16 @@ export function CosmosPanel() {
   game.version.value; // subscribe: hook-state components skip parent re-renders under @preact/signals
   const s = game.s;
   const [sel, setSel] = useState<string>('core');
-  const [view, setView] = useState<'stars' | 'exp'>('stars');
+  const view = game.cosmosView.value;
+  const setView = (v: 'stars' | 'remnants' | 'exp') => { game.cosmosView.value = v; };
+  const remOpen = featureOpen(s, 'remnants');
   const gain = stardustGain(s);
   const ready = canCollapse(s);
   const p = PERK_BY_ID[sel];
   const lvl = s.perks[sel] ?? 0;
   const linked = !p.links.length || p.links.some((q) => (s.perks[q] ?? 0) > 0);
   const maxed = lvl >= p.max;
-  const cost = p.cost(lvl);
+  const cost = perkCost(s, sel, lvl);
   // after the first collapse the constellation is what you came here for, unless another collapse is ready
   const hasReq = s.discovered.includes(COLLAPSE_REQUIRES);
   const starsFirst = !ready && s.collapses > 0;
@@ -72,19 +77,23 @@ export function CosmosPanel() {
           <h2>Cosmos<Why id="collapse" /></h2>
           <div class="sub">Star {s.collapses + 1} · <StarLine id={s.lab ? s.lab.main.star : s.star} /></div>
         </div>
-        <span class="dust num"><IconDust />{fmtNum(s.stardust)}</span>
+        <span class="hdr-cur">
+          <span class="dust num"><IconDust />{fmtNum(s.stardust)}</span>
+          {s.supernovae > 0 && <span class="dust num" style={{ color: '#74c0fc' }}><IconRM />{fmtNum(s.remnantMass)}</span>}
+        </span>
       </div>
       <LadderTrack s={s.lab ? s.lab.main : s} />
-      {labsOpen(s) && (
+      {(labsOpen(s) || remOpen) && (
         <div class="seg lab-seg" style={{ marginBottom: "10px" }}>
-          {([['stars', 'Stars'], ['exp', 'Experiments']] as const).map(([v, label]) => (
+          {([['stars', 'Stars', true], ['remnants', 'Remnants', remOpen], ['exp', 'Experiments', labsOpen(s)]] as const).filter((x) => x[2]).map(([v, label]) => (
             <button key={v} class={view === v ? 'on' : ''} onClick={() => setView(v)}>{label}</button>
           ))}
         </div>
       )}
-      {view === 'exp' && labsOpen(s) ? (s.lab ? <div class="sub" style={{ margin: '10px 2px' }}>An experiment is running. Finish or leave it from the banner at the top.</div> : <ExperimentsView />) : <>
+      {view === 'remnants' && remOpen ? <RemnantsView /> : view === 'exp' && labsOpen(s) ? (s.lab ? <div class="sub" style={{ margin: '10px 2px' }}>An experiment is running. Finish or leave it from the banner at the top.</div> : <ExperimentsView />) : <>
       {s.lab && <div class="sub" style={{ margin: '0 2px 10px', color: 'var(--amber)' }}>Experiment running: Collapse and the constellation wait for your main star.</div>}
       {!starsFirst && collapseCard}
+      {!starsFirst && <NovaCard />}
       <div class="sec-h"><div><h2>Constellation</h2><div class="sub">{s.totalStardust > 0 ? 'Light stars connected to ones you\'ve already lit. Start from Sirius.' : 'Your first Stellar Collapse earns Stardust to light these stars.'}</div></div></div>
       <div class="constellation">
         <svg viewBox="0 0 100 140" preserveAspectRatio="none">
@@ -98,7 +107,7 @@ export function CosmosPanel() {
         <div class="sky-lbl" style={{ top: `${skyY(SOUTH_Y)}%` }}>{(s.perks.massive ?? 0) > 0 ? 'Southern sky' : 'Southern sky · light Eta Carinae'}</div>
         {PERKS.map((q) => {
           const l = s.perks[q.id] ?? 0;
-          const can = (!q.links.length || q.links.some((x) => (s.perks[x] ?? 0) > 0)) && l < q.max && s.stardust >= q.cost(l);
+          const can = (!q.links.length || q.links.some((x) => (s.perks[x] ?? 0) > 0)) && l < q.max && s.stardust >= perkCost(s, q.id, l);
           return (
             <button key={q.id} class={`star ${q.y > SOUTH_Y && !(s.perks.massive ?? 0) ? 'far' : ''} ${l > 0 ? 'lit' : ''} ${can ? 'avail' : ''} ${sel === q.id ? 'sel' : ''}`} style={{ left: `${skyX(q.x)}%`, top: `${skyY(q.y)}%` }} onClick={() => setSel(q.id)}>
               <span class="o" />
@@ -123,6 +132,7 @@ export function CosmosPanel() {
         )}
       </div>
       {starsFirst && collapseCard}
+      {starsFirst && <NovaCard />}
       </>}
     </>
   );

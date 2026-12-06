@@ -156,6 +156,9 @@ describe('the Neutron Flood', () => {
   it('freezes by itself at the end if nobody presses the button', () => {
     const s = readyToBlow();
     supernova(s);
+    tick(s, 30);
+    expect(s.flood).not.toBeNull(); // it waits for the player to watch it
+    s.flood!.on = true;
     for (let i = 0; i < 25; i++) tick(s, 1);
     expect(s.flood).toBeNull();
     expect(s.act.u238).toBeGreaterThan(0);

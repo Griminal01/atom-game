@@ -122,7 +122,7 @@ export function freezeFlood(s: GameState, t?: number): FloodResult | null {
 /** Advance a pending flood on the sim clock; it freezes by itself at the end, or at the best moment once automated. */
 export function floodTick(s: GameState, dt: number): FloodResult | null {
   const f = s.flood;
-  if (!f) return null;
+  if (!f || !f.on) return null;
   f.t += dt;
   if (featureOpen(s, 'freezeout') && f.t >= bestFreeze(f.k)) return freezeFlood(s, bestFreeze(f.k));
   if (f.t >= FLOOD_T) return freezeFlood(s, FLOOD_T);

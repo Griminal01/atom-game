@@ -8,6 +8,7 @@ import { nucleusDataUrl } from '../render/textures';
 import { IconBolt, IconData, IconDust, IconQuark } from './icons';
 import { LabDone, LabStart } from './experiments';
 import { Explain } from './explain';
+import { FloodDone, FloodView, NovaConfirm } from './nova';
 import { applyUpdate, check as checkUpdate, fmtBuild, updateState } from '../platform/update';
 import { RUNG, rungsAt } from '../data/ladder';
 import { STARS, STAR_BY_ID, defaultStar, fmtTemp, starsUnlocked } from '../data/stars';
@@ -18,7 +19,7 @@ export function Modals() {
   const m = game.modal.value;
   if (!m) return null;
   // the collapse confirmation and the intro shouldn't close on a stray backdrop tap
-  const sticky = m.k === 'intro' || m.k === 'collapse' || m.k === 'discovery';
+  const sticky = m.k === 'intro' || m.k === 'collapse' || m.k === 'discovery' || m.k === 'nova' || m.k === 'flood' || m.k === 'floodDone';
   return (
     <div class="backdrop" onClick={(e) => { if (!sticky && e.target === e.currentTarget) game.closeModal(); }}>
       <div class="modal" role="dialog" aria-modal="true">
@@ -40,6 +41,9 @@ function Body({ m }: { m: Modal }) {
     case 'labStart': return <LabStart kind={m.kind} id={m.id} />;
     case 'labDone': return <LabDone result={m.result} />;
     case 'explain': return <Explain id={m.id} beat={m.beat} />;
+    case 'nova': return <NovaConfirm />;
+    case 'flood': return <FloodView />;
+    case 'floodDone': return <FloodDone r={m.r} />;
   }
 }
 

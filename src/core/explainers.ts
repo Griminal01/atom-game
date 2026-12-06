@@ -120,6 +120,43 @@ export const EXPLAINERS: Explainer[] = [
       'Every half-life, half of what is left decays, so the heat slowly fades. Short-lived isotopes burn hot and fast; long-lived ones are a gentle, steady glow. Seal more to top it up.',
     ],
   },
+  // ---------------------------------------------------------------- Phase 4
+  {
+    id: 'supernova', title: 'Supernova and remnants', blurb: 'How a massive star dies, and what it leaves',
+    when: (s) => mainOf(s).discovered.includes('Po'),
+    beats: [
+      'An iron core can\'t burn any further. Past 1.44 Suns its electrons can no longer hold it up: it collapses in under a second, from the size of the Earth to 20 km, until the neutrons themselves push back. The infalling star bounces off.',
+      'Ninety-nine percent of the energy leaves as neutrinos. The rest blows the star apart, and for about a second a flood of neutrons sweeps through the debris: the r-process.',
+      'What\'s left depends on the star. Red and blue supergiants leave neutron stars; the heaviest stars collapse into black holes. Each kind opens its own branch of the Remnant tree, so the star you light decides it.',
+    ],
+  },
+  {
+    id: 'rprocess', title: 'The r-process', blurb: 'A second of neutrons that makes gold and uranium',
+    when: (s) => mainOf(s).discovered.includes('Po'),
+    beats: [
+      'In the flood, neutrons arrive far faster than nuclei can β-decay. Nuclei swell with neutrons and race out along the very edge of the Chart, far right of the valley the s-process walks.',
+      'At the magic numbers 50, 82 and 126 a closed shell won\'t take another neutron. Matter waits there until it β-decays up a row, then goes on: these are the waiting points.',
+      'When the neutrons run out, everything β-decays back down the diagonals to stable nuclei, leaving three peaks just below the s-process ones. Freeze too early and you never reach uranium; too late and it fissions.',
+    ],
+  },
+  {
+    id: 'chains', title: 'Decay chains', blurb: 'Where radium, radon and astatine come from',
+    when: (s) => featureOpen(s, 'chains'),
+    beats: [
+      'An α decay throws out two protons and two neutrons: two steps down and to the left on the Chart. A β⁻ decay turns a neutron into a proton: one step up and to the left. Thorium and uranium walk down to lead this way.',
+      'Each daughter is made as fast as its parent decays, and lost as fast as it decays itself. It grows until the two match: secular equilibrium. A daughter that lives a million times shorter settles a million times rarer.',
+      'So the rarest daughters need the biggest parent stocks. Fresh neptunium from a flood makes francium and astatine thousands of times faster than uranium, for a few hours after each supernova.',
+    ],
+  },
+  {
+    id: 'fission', title: 'Fission and the Oklo Pile', blurb: 'A chain reaction, and why it can be controlled',
+    when: (s) => mainOf(s).discovered.includes('U'),
+    beats: [
+      'A slow neutron splits uranium-235 into two fragments, releasing about 200 MeV (fifty times a fusion reaction) and two or three new neutrons.',
+      'If on average exactly one of those neutrons splits another nucleus, k = 1 and the chain reaction holds steady. Above 1 the power climbs; below 1 it dies away.',
+      'About 0.65% of the neutrons come seconds late, from decaying fragments. That delay is what lets control rods keep up. Burning uranium-235 also starves its chain: Pa, Ac and Fr grow in from what\'s left.',
+    ],
+  },
 ];
 
 export const EXPLAINER_BY_ID: Record<string, Explainer> = Object.fromEntries(EXPLAINERS.map((e) => [e.id, e]));

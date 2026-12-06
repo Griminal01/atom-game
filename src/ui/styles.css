@@ -656,3 +656,61 @@ textarea { width: 100%; height: 90px; border-radius: 12px; background: rgba(0, 0
 .xp-play { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: rgba(92, 225, 255, 0.12); color: var(--cyan); font-size: 13px; border: 1px solid var(--line-2); }
 .xp-item.locked { opacity: 0.5; }
 .xp-item.locked .xp-play { color: var(--dim); background: none; }
+
+/* ---------------------------------------------------------------- Phase 4: supernova */
+.nova-card { border-radius: 18px; padding: 14px; background: radial-gradient(140% 120% at 50% 0%, rgba(116, 192, 252, 0.16), rgba(16, 14, 46, 0.92) 60%); border: 1px solid rgba(116, 192, 252, 0.4); margin-bottom: 12px; }
+.nova-card h3 { margin: 0; font-family: var(--display); font-size: 18px; color: #d0ebff; }
+.nova-card p { font-size: 12px; color: var(--muted); margin: 6px 0 10px; line-height: 1.4; }
+.nova-card .nova-why { color: var(--amber); margin-top: -2px; }
+.buy.ok.nova { color: #04121a; background: linear-gradient(180deg, #d0ebff, #74c0fc); border-color: #e7f5ff; box-shadow: 0 0 18px rgba(116, 192, 252, 0.5), 0 2px 0 #1c6aa8; }
+.buy.ok.freeze { height: 58px; font-size: 18px; color: #0d1a00; background: linear-gradient(180deg, #e3ffb0, #94d82d); border-color: #f4ffd9; box-shadow: 0 0 22px rgba(178, 242, 92, 0.55), 0 3px 0 #4f7a00; }
+.hdr-cur { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.ico { width: 1em; height: 1em; vertical-align: -0.12em; }
+.flood-svg { display: block; width: 100%; height: auto; border-radius: 12px; background: radial-gradient(120% 100% at 30% 100%, rgba(178, 242, 92, 0.07), rgba(8, 10, 30, 0.9)); border: 1px solid var(--line); margin: 6px 0; }
+.fl-lbl { font-size: 8px; fill: var(--muted); font-family: var(--display); }
+.rmeter { display: block; width: 100%; height: auto; margin: 2px 0 4px; }
+.flood-stats { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 2px 2px 10px; font-family: var(--display); }
+.flood-stats b { color: var(--text); font-size: 14px; }
+.flood-made { margin: 8px 0; border-radius: 12px; border: 1px solid var(--line); overflow: hidden; }
+.fm-row { display: grid; grid-template-columns: 52px 1fr auto; gap: 8px; padding: 6px 10px; font-size: 12px; align-items: baseline; }
+.fm-row + .fm-row { border-top: 1px solid var(--line); }
+.fm-iso { font-family: var(--display); font-weight: 700; color: #ffd43b; }
+.fm-note { color: var(--muted); font-size: 10.5px; text-align: right; }
+.remnant-field { position: relative; border-radius: 16px; border: 1px solid rgba(116, 192, 252, 0.3); background: radial-gradient(100% 90% at 50% 50%, rgba(40, 30, 90, 0.5), rgba(4, 4, 16, 0.95)); margin-bottom: 12px; aspect-ratio: 16 / 10; overflow: hidden; }
+.remnant-field svg { width: 100%; height: 100%; display: block; }
+.rf-lbl { font-size: 3.2px; fill: var(--muted); font-family: var(--display); }
+.rf-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 12px; }
+.rp-branch { margin-bottom: 12px; }
+.rp-h { font-family: var(--display); font-weight: 700; font-size: 14px; margin: 0 2px 6px; display: flex; align-items: baseline; gap: 8px; }
+.rp-h small { color: var(--muted); font-weight: 500; font-size: 11px; }
+.rp { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--line); border-left: 3px solid var(--c); margin-bottom: 6px; }
+.rp.locked { opacity: 0.55; }
+.rp-n { font-family: var(--display); font-weight: 700; font-size: 14px; }
+.rp-n .num { color: var(--muted); font-size: 11px; margin-left: 4px; }
+.rp-d { font-size: 12px; color: var(--c); margin-top: 2px; }
+.rp-f { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.35; }
+.rp .buy { width: auto; min-width: 74px; flex: none; }
+.cascade { display: block; width: 100%; height: auto; border-radius: 12px; background: rgba(8, 10, 30, 0.8); border: 1px solid var(--line); margin-bottom: 10px; }
+.ch-parents { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+.chp { padding: 8px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.chp b { font-family: var(--display); color: #ffd43b; font-size: 13px; }
+.chp .num { font-size: 13px; font-family: var(--display); }
+.chp small { color: var(--muted); font-size: 10px; line-height: 1.25; }
+.ch-parents.extinct .chp b { color: #74c0fc; }
+.chd { padding: 10px 12px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--line); margin-bottom: 6px; }
+.chd.found { border-color: rgba(124, 242, 200, 0.35); }
+.chd .row { display: flex; gap: 10px; align-items: center; }
+.chd-sym { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; font-family: var(--display); font-weight: 800; font-size: 16px; background: rgba(255, 212, 59, 0.12); color: #ffd43b; flex: none; }
+.chd-n { font-family: var(--display); font-weight: 700; font-size: 14px; }
+.chd-n .ok { color: var(--mint); }
+.chd-r { font-size: 11px; color: var(--muted); }
+.chd-v { font-family: var(--display); font-size: 13px; }
+.chd-bars { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.chd-bar { position: relative; height: 16px; border-radius: 6px; background: rgba(255, 255, 255, 0.05); overflow: hidden; }
+.chd-bar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, rgba(124, 242, 200, 0.25), rgba(124, 242, 200, 0.55)); transition: width 0.5s; }
+.chd-bar.disc i { background: linear-gradient(90deg, rgba(255, 212, 59, 0.25), rgba(255, 212, 59, 0.6)); }
+.chd-bar span { position: relative; font-size: 10.5px; padding-left: 6px; line-height: 16px; font-family: var(--display); color: var(--text); }
+.chd-note { font-size: 11px; color: var(--muted); margin-top: 6px; line-height: 1.35; }
+.card.oklo .reserve { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); margin: 6px 0; }
+.card.oklo .reserve input { width: 100%; accent-color: #b2f25c; }
+.card.oklo .ico { align-self: start; }

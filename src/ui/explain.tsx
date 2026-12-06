@@ -24,7 +24,7 @@ const C = {
 };
 
 /** Seconds since the beat began, re-rendered each frame (a fixed frame with reduced motion). */
-function useClock(key: string, still: number): number {
+export function useClock(key: string, still: number): number {
   const calm = game.calmMotion();
   const [t, setT] = useState(calm ? still : 0);
   useEffect(() => {
@@ -841,7 +841,308 @@ const hotcell: Scene = {
   },
 };
 
-const SCENES: Record<string, Scene> = { barrier, rhythm, ring, hoyle, cno, collapse: collapseScene, spallation, steering, ironwall, sprocess, hotcell };
+// --- Phase 4: supernova and remnants
+const supernovaScene: Scene = {
+  period: [4.6, 4.2, 5.0],
+  still: [3.0, 2.4, 3.0],
+  draw: (beat, u, t) => {
+    const CX = 150, CY = 88;
+    if (beat === 0) {
+      const fall = inOut(ph(u, 0.3, 1.6));
+      const core = lerp(34, 7, fall);
+      const shock = ph(u, 1.7, 3.6);
+      return (
+        <g>
+          <circle cx={CX} cy={CY} r={78} fill="url(#xp-star)" opacity={0.35 * (1 - shock * 0.6)} />
+          {Array.from({ length: 12 }, (_, j) => {
+            const a = (j / 12) * Math.PI * 2;
+            const r0 = lerp(70, core + 6, fall) + (shock > 0 ? shock * 60 : 0);
+            return <line key={j} x1={CX + Math.cos(a) * r0} y1={CY + Math.sin(a) * r0} x2={CX + Math.cos(a) * (r0 + 8)} y2={CY + Math.sin(a) * (r0 + 8)} stroke={shock > 0 ? C.gold : C.cyan} stroke-width={2} opacity={0.8} />;
+          })}
+          <circle cx={CX} cy={CY} r={core} fill="#c9cdd8" stroke="#fff" stroke-width={1} />
+          {shock > 0 && <circle cx={CX} cy={CY} r={core + shock * 90} fill="none" stroke={C.gold} stroke-width={3 * (1 - shock) + 0.5} opacity={1 - shock} />}
+          <Label x={CX} y={CY + 3} c="#1a1d2e" size={8} w={700}>{fall < 1 ? 'Fe' : 'n'}</Label>
+          <Label x={CX} y={160} c={shock > 0 ? C.gold : C.cyan} size={10} w={700}>{shock > 0 ? 'bounce: the shock goes out' : fall > 0 ? 'collapse: Earth-size → 20 km' : 'iron core at 1.44 M☉'}</Label>
+        </g>
+      );
+    }
+    if (beat === 1) {
+      const k = ph(u, 0.2, 2.2);
+      const blast = ph(u, 1.2, 4.0);
+      return (
+        <g>
+          {Array.from({ length: 26 }, (_, j) => {
+            const a = j * 2.399;
+            const d = 10 + k * 150 * (0.6 + 0.4 * ((j * 37) % 10) / 10);
+            return <line key={j} x1={CX + Math.cos(a) * (d - 8)} y1={CY + Math.sin(a) * (d - 8)} x2={CX + Math.cos(a) * d} y2={CY + Math.sin(a) * d} stroke={C.mint} stroke-width={1.2} opacity={k < 1 ? 0.9 : 0} />;
+          })}
+          {Array.from({ length: 18 }, (_, j) => {
+            const a = (j / 18) * Math.PI * 2 + 0.2;
+            const d = 12 + blast * 70;
+            return <circle key={j} cx={CX + Math.cos(a) * d} cy={CY + Math.sin(a) * d * 0.85} r={3} fill={j % 3 ? C.n : C.amber} opacity={blast > 0 ? 1 - blast * 0.5 : 0} />;
+          })}
+          <circle cx={CX} cy={CY} r={6} fill="#fff" filter="url(#xp-glow)" />
+          <Label x={CX} y={22} c={C.mint} size={10} w={700}>ν  99% of the energy</Label>
+          {blast > 0.2 && <Label x={CX} y={162} c={C.amber} size={10} w={700}>ejecta + a flood of neutrons</Label>}
+        </g>
+      );
+    }
+    const ang = (t * 140) % 360;
+    const grow = ph(u, 0.2, 1.4);
+    return (
+      <g>
+        <g transform={`translate(78 84)`} opacity={grow}>
+          <g transform={`rotate(${ang})`}><path d="M0,0 L-5,-52 L5,-52 Z M0,0 L-5,52 L5,52 Z" fill={C.cyan} opacity={0.35} /></g>
+          <circle r={7} fill="#e7f5ff" filter="url(#xp-glow)" />
+          <Label x={0} y={70} c={C.cyan} size={11} w={700}>Neutron star</Label>
+          <Label x={0} y={82} size={8}>from M and B supergiants · 1.3–2.1 M☉</Label>
+        </g>
+        <g transform={`translate(222 84)`} opacity={ph(u, 1.4, 2.6)}>
+          <ellipse rx={40} ry={10} fill="none" stroke={C.amber} stroke-width={3} transform="rotate(-15)" opacity={0.8 + 0.2 * Math.sin(t * 4)} />
+          <circle r={14} fill="#05030c" stroke={C.violet} stroke-width={1.5} />
+          <Label x={0} y={70} c={C.violet} size={11} w={700}>Black hole</Label>
+          <Label x={0} y={82} size={8}>from O, Wolf–Rayet, LBV · 5–20 M☉</Label>
+        </g>
+      </g>
+    );
+  },
+};
+
+// --- Phase 4: the r-process on a sketch of the Chart
+const RX = (n: number) => 22 + ((n - 26) / (170 - 26)) * 256;
+const RY = (z: number) => 152 - ((z - 24) / (100 - 24)) * 136;
+const RPATH: [number, number][] = [[30, 26], [50, 30], [50, 38], [82, 46], [82, 52], [126, 66], [126, 74], [150, 88], [162, 96]];
+const RVAL = (z: number) => z + 0.0064 * z * z;
+function rpathTo(k: number): string {
+  const segs = RPATH.length - 1;
+  const upto = k * segs;
+  const pts: string[] = [];
+  for (let i = 0; i <= segs; i++) {
+    if (i <= upto) pts.push(`${RX(RPATH[i][0])},${RY(RPATH[i][1])}`);
+    else {
+      const f = upto - (i - 1);
+      if (f > 0) pts.push(`${RX(lerp(RPATH[i - 1][0], RPATH[i][0], f))},${RY(lerp(RPATH[i - 1][1], RPATH[i][1], f))}`);
+      break;
+    }
+  }
+  return pts.join(' ');
+}
+function RChart({ k, waits }: { k: number; waits?: number[] }) {
+  const valley = Array.from({ length: 16 }, (_, i) => 26 + i * 4.6).map((z) => `${RX(RVAL(z))},${RY(z)}`).join(' ');
+  return (
+    <g>
+      {[50, 82, 126].map((m) => <line key={m} x1={RX(m)} x2={RX(m)} y1={14} y2={156} stroke={C.line} stroke-dasharray="2 3" />)}
+      {[50, 82, 126].map((m) => <Label key={m} x={RX(m)} y={166} size={8}>N {m}</Label>)}
+      <polyline points={valley} fill="none" stroke={C.gold} stroke-width={6} opacity={0.25} stroke-linecap="round" />
+      <Label x={RX(RVAL(70)) - 8} y={RY(70)} anchor="end" c={C.gold} size={8}>valley (s-process)</Label>
+      <polyline points={rpathTo(k)} fill="none" stroke={C.mint} stroke-width={2.5} stroke-linejoin="round" />
+      {waits?.map((v, i) => { const [n, z] = [[50, 34], [82, 49], [126, 70]][i]; return <circle key={i} cx={RX(n)} cy={RY(z)} r={3 + v * 7} fill={C.mint} opacity={0.2 + 0.5 * v} />; })}
+    </g>
+  );
+}
+const rprocessScene: Scene = {
+  period: [4.0, 5.0, 5.4],
+  still: [3.6, 4.0, 4.4],
+  draw: (beat, u) => {
+    if (beat === 0) {
+      const k = inOut(ph(u, 0.2, 3.4));
+      const last = RPATH[Math.min(RPATH.length - 1, Math.round(k * (RPATH.length - 1)))];
+      return (
+        <g>
+          <RChart k={k} />
+          <circle cx={RX(last[0])} cy={RY(last[1])} r={7} fill={C.mint} opacity={0.4} filter="url(#xp-blur)" />
+          <Label x={70} y={30} c={C.mint} size={10} w={700}>n n n n →</Label>
+          <Label x={70} y={42} size={8}>captures outrun β decay</Label>
+        </g>
+      );
+    }
+    if (beat === 1) {
+      const k = ph(u, 0.2, 4.4);
+      const w = [ph(u, 0.6, 1.6) * (1 - ph(u, 2.0, 2.6) * 0.5), ph(u, 1.8, 3.0) * (1 - ph(u, 3.4, 4.0) * 0.5), ph(u, 3.2, 4.4)];
+      return (
+        <g>
+          <RChart k={k} waits={w} />
+          <Label x={70} y={30} c={C.mint} size={10} w={700}>waiting points</Label>
+          <Label x={70} y={42} size={8}>closed shells stall the climb</Label>
+        </g>
+      );
+    }
+    // freeze-out: β-decay back down the diagonals, then the r and s peaks side by side
+    const back = inOut(ph(u, 0.3, 2.2));
+    const bars = ph(u, 2.4, 3.4);
+    const peaks = [{ r: 80, s: 88 }, { r: 130, s: 138 }, { r: 195, s: 208 }];
+    return (
+      <g>
+        <g opacity={1 - bars * 0.85}>
+          <RChart k={1} />
+          {[[50, 30], [82, 46], [126, 66], [150, 88]].map(([n, z], i) => (
+            <line key={i} x1={RX(n)} y1={RY(z)} x2={RX(lerp(n, RVAL(z + 8), back) - 8 * back)} y2={RY(z + 10 * back)} stroke={C.amber} stroke-width={1.8} stroke-dasharray="3 2" />
+          ))}
+          <Label x={200} y={150} c={C.amber} size={9} w={700}>β⁻ ↖ back to stability</Label>
+        </g>
+        {bars > 0 && (
+          <g opacity={bars}>
+            {peaks.map((p, i) => {
+              const x = 40 + ((p.r - 60) / 170) * 230, xs = 40 + ((p.s - 60) / 170) * 230;
+              return (
+                <g key={i}>
+                  <rect x={x - 5} y={140 - 70 * bars} width={10} height={70 * bars} fill={C.mint} rx={2} />
+                  <rect x={xs - 5} y={140 - 52 * bars} width={10} height={52 * bars} fill={C.gold} rx={2} opacity={0.8} />
+                  <Label x={x} y={154} size={8} c={C.mint}>{p.r}</Label>
+                  <Label x={xs + 2} y={164} size={8} c={C.gold}>{p.s}</Label>
+                </g>
+              );
+            })}
+            <Label x={40} y={34} anchor="start" c={C.mint} size={9} w={700}>r peaks</Label>
+            <Label x={40} y={46} anchor="start" c={C.gold} size={9} w={700}>s peaks</Label>
+          </g>
+        )}
+      </g>
+    );
+  },
+};
+
+// --- Phase 4: decay chains
+const chainsScene: Scene = {
+  period: [5.2, 4.6, 5.2],
+  still: [4.4, 3.4, 4.2],
+  draw: (beat, u) => {
+    if (beat === 0) {
+      const X = (n: number) => 40 + (n - 140) * 30, Y = (z: number) => 120 - (z - 89) * 28;
+      const steps: [string, number, number, string][] = [['²³⁸U', 92, 146, ''], ['²³⁴Th', 90, 144, 'α'], ['²³⁴Pa', 91, 143, 'β⁻'], ['²³⁴U', 92, 142, 'β⁻'], ['²³⁰Th', 90, 140, 'α']];
+      const k = ph(u, 0.2, 4.4) * (steps.length - 1);
+      const i = Math.min(steps.length - 2, Math.floor(k)), f = inOut(k - i);
+      const a = steps[i], b = steps[i + 1];
+      return (
+        <g>
+          {steps.map(([l, z, n], j) => (
+            <g key={j}>
+              <rect x={X(n) - 22} y={Y(z) - 12} width={44} height={24} rx={4} fill="rgba(20,26,62,0.95)" stroke={j <= k + 0.5 ? C.gold : C.line} stroke-width={1.5} />
+              <Label x={X(n)} y={Y(z) + 4} c={j <= k + 0.5 ? C.text : C.dim} size={9} w={700}>{l}</Label>
+            </g>
+          )).reverse()}
+          <circle cx={lerp(X(a[2]), X(b[2]), f)} cy={lerp(Y(a[1]), Y(b[1]), f)} r={6} fill={C.gold} opacity={0.6} filter="url(#xp-glow)" />
+          <Label x={lerp(X(a[2]), X(b[2]), 0.5) + 14} y={lerp(Y(a[1]), Y(b[1]), 0.5) - 4} c={b[3] === 'α' ? C.red : C.cyan} size={11} w={700}>{b[3]}</Label>
+          <Label x={276} y={30} anchor="end" c={C.red} size={9} w={700}>α: 2 down, 2 left</Label>
+          <Label x={276} y={42} anchor="end" c={C.cyan} size={9} w={700}>β⁻: 1 up, 1 left</Label>
+          <Label x={20} y={162} anchor="start" size={8}>N →</Label>
+        </g>
+      );
+    }
+    if (beat === 1) {
+      const fill = 1 - Math.exp(-ph(u, 0.3, 4.0) * 3.2);
+      const lvl = 70 * fill;
+      return (
+        <g>
+          <rect x={40} y={40} width={70} height={100} rx={6} fill="rgba(255,212,59,0.18)" stroke={C.gold} stroke-width={1.5} />
+          <Label x={75} y={96} c={C.gold} size={11} w={700}>²³⁸U</Label>
+          <Label x={75} y={154} size={8}>parent: 4.5 Gy</Label>
+          <path d="M112,120 L168,120" stroke={C.gold} stroke-width={2} />
+          <Label x={140} y={114} size={8}>in</Label>
+          <rect x={170} y={140 - 80} width={50} height={80} rx={6} fill="none" stroke={C.mint} stroke-width={1.5} />
+          <rect x={170} y={140 - lvl} width={50} height={lvl} rx={6} fill="rgba(124,242,200,0.3)" />
+          <Label x={195} y={154} size={8}>²²⁶Ra: 1600 y</Label>
+          <path d="M222,130 L262,130" stroke={C.mint} stroke-width={2 * fill + 0.2} />
+          <Label x={242} y={124} size={8}>out</Label>
+          <Label x={195} y={140 - lvl - 6} c={C.mint} size={9} w={700}>{fill > 0.97 ? 'in = out' : 'growing in'}</Label>
+        </g>
+      );
+    }
+    const X0 = 36, X1 = 270, Y0 = 140;
+    const xm = X0 + (X1 - X0) * ph(u, 0, 4.0);
+    let up = '', np = '';
+    for (let x = X0; x <= xm; x += 3) {
+      const s = (x - X0) / (X1 - X0);
+      up += `${up ? ' L' : 'M'}${x},${(Y0 - 34 * (1 - Math.exp(-s * 5))).toFixed(1)}`;
+      np += `${np ? ' L' : 'M'}${x},${(Y0 - 100 * (1 - Math.exp(-s * 12)) * Math.exp(-s * 3)).toFixed(1)}`;
+    }
+    return (
+      <g>
+        <line x1={X0} x2={X1} y1={Y0} y2={Y0} stroke={C.line} />
+        <path d={np} fill="none" stroke={C.cyan} stroke-width={2.5} />
+        <path d={up} fill="none" stroke={C.gold} stroke-width={2.5} />
+        <Label x={X0 + 50} y={30} anchor="start" c={C.cyan} size={9} w={700}>Fr from fresh ²³⁷Np</Label>
+        <Label x={X1} y={Y0 - 42} anchor="end" c={C.gold} size={9} w={700}>Fr from ²³⁵U</Label>
+        <Label x={X0} y={Y0 + 14} anchor="start" size={8}>supernova</Label>
+        <Label x={X1} y={Y0 + 14} anchor="end" size={8}>hours later →</Label>
+      </g>
+    );
+  },
+};
+
+// --- Phase 4: fission and the Oklo Pile
+const fissionScene: Scene = {
+  period: [3.6, 4.4, 5.0],
+  still: [2.6, 3.4, 3.6],
+  draw: (beat, u, t) => {
+    if (beat === 0) {
+      const inK = ph(u, 0.1, 1.0);
+      const split = ph(u, 1.0, 2.6);
+      return (
+        <g>
+          {split <= 0 ? (
+            <g>
+              <Nuc x={160} y={88} z={9} n={13} r={4} />
+              <Label x={160} y={140} c={C.gold} size={10} w={700}>²³⁵U</Label>
+              <circle cx={lerp(20, 140, inK)} cy={88} r={4.2} fill="url(#xp-n)" />
+            </g>
+          ) : (
+            <g>
+              <Nuc x={160 - split * 70} y={88 - split * 34} z={4} n={6} r={4} />
+              <Nuc x={160 + split * 70} y={88 + split * 30} z={5} n={7} r={4} />
+              {[0, 1, 2].map((j) => { const a = -0.6 + j * 1.3; return <circle key={j} cx={160 + Math.cos(a) * split * 120} cy={88 + Math.sin(a) * split * 60} r={4.2} fill="url(#xp-n)" />; })}
+              <circle cx={160} cy={88} r={20 + split * 50} fill={C.gold} opacity={0.4 * (1 - split)} filter="url(#xp-blur)" />
+              <Label x={160} y={162} c={C.gold} size={11} w={700}>≈ 200 MeV + 2–3 neutrons</Label>
+            </g>
+          )}
+        </g>
+      );
+    }
+    if (beat === 1) {
+      const gen = Math.floor(ph(u, 0, 4.0) * 4);
+      const nodes: JSX.Element[] = [];
+      for (let g = 0; g <= gen; g++) {
+        const x = 40 + g * 70;
+        nodes.push(<g key={g}><Nuc x={x} y={84} z={4} n={5} r={3} glow={C.gold} /></g>);
+        if (g < gen) {
+          nodes.push(<line key={`a${g}`} x1={x + 14} y1={84} x2={x + 56} y2={84} stroke={C.n} stroke-width={2} />);
+          nodes.push(<line key={`b${g}`} x1={x + 10} y1={92} x2={x + 30} y2={130} stroke={C.dim} stroke-width={1.5} stroke-dasharray="2 2" />);
+          nodes.push(<line key={`c${g}`} x1={x + 10} y1={76} x2={x + 30} y2={40} stroke={C.dim} stroke-width={1.5} stroke-dasharray="2 2" />);
+        }
+      }
+      return (
+        <g>
+          {nodes}
+          <Label x={150} y={156} c={C.mint} size={12} w={700}>k = 1: steady</Label>
+          <Label x={150} y={30} size={8}>the other neutrons escape or are absorbed</Label>
+        </g>
+      );
+    }
+    const k = cl(1 + 0.05 * Math.sin(t * 1.7));
+    const rod = 0.5 + 0.18 * Math.sin(t * 1.7 + 1.2);
+    return (
+      <g>
+        <rect x={110} y={40} width={80} height={100} rx={8} fill="rgba(178,242,92,0.12)" stroke={C.mint} stroke-width={1.5} />
+        {[0, 1, 2].map((j) => <rect key={j} x={126 + j * 22} y={40} width={8} height={100 * rod} fill="#3a3f5c" stroke={C.dim} />)}
+        <Label x={150} y={156} size={9}>control rods follow the slow neutrons</Label>
+        <g>
+          <line x1={20} x2={96} y1={70} y2={70} stroke={C.line} />
+          {[0, 1, 2, 3, 4].map((j) => <circle key={j} cx={24 + j * 3} cy={70} r={2.5} fill={C.n} />)}
+          <Label x={20} y={62} anchor="start" size={8}>prompt: 99.35%, at once</Label>
+          <circle cx={24 + ((u * 18) % 70)} cy={100} r={3} fill={C.amber} />
+          <line x1={20} x2={96} y1={100} y2={100} stroke={C.line} />
+          <Label x={20} y={92} anchor="start" c={C.amber} size={8}>delayed: 0.65%, seconds</Label>
+        </g>
+        <Label x={250} y={90} c={k > 1.02 ? C.amber : C.mint} size={12} w={700}>k ≈ 1.00</Label>
+      </g>
+    );
+  },
+};
+
+const SCENES: Record<string, Scene> = {
+  barrier, rhythm, ring, hoyle, cno, collapse: collapseScene, spallation, steering, ironwall, sprocess, hotcell,
+  supernova: supernovaScene, rprocess: rprocessScene, chains: chainsScene, fission: fissionScene,
+};
 
 function Defs() {
   return (

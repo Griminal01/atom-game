@@ -135,6 +135,8 @@ export interface GameState {
 
 export interface Flood {
   k: RemnantKind;
+  /** the flood has started (it waits for the player to watch it) */
+  on: boolean;
   /** seconds since the bounce */
   t: number;
   /** actinide-scale matter the flood carries */

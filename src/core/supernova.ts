@@ -88,7 +88,7 @@ export function supernova(s: GameState, nextStar?: string): NovaResult | null {
   s.remnants.push(remnant);
   const m2 = computeMods(s);
   s.energy = m2.startEnergy; // the constellation's Ember Start went with it
-  s.flood = { k, t: 0, atoms: FLOOD_ATOMS * Math.sqrt(1 + gain) * m2.floodYield, dust };
+  s.flood = { k, on: false, t: 0, atoms: FLOOD_ATOMS * Math.sqrt(1 + gain) * m2.floodYield, dust };
   return { gain, remnant, dust };
 }
 

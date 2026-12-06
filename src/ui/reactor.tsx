@@ -1,4 +1,7 @@
-import { useRef } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
+import { featureOpen } from '../data/ladder';
+import { stepResponse } from '../core/steering';
+import { PidPanel } from './steering';
 import { fmtEnergy, fmtMeV, fmtNum, fmtTime } from '../core/format';
 import { SIDE_SHARE } from '../core/sim';
 import {
@@ -15,7 +18,7 @@ import { tutReactions, tutStep } from '../core/tutorial';
 import { Why } from './explain';
 
 /** Reactions with a "How it works" guide beside their name. */
-const CH_WHY: Partial<Record<string, string>> = { alpha3: 'hoyle', cno: 'cno', spall: 'spallation', n13c: 'sprocess', n22ne: 'sprocess' };
+const CH_WHY: Partial<Record<string, string>> = { alpha3: 'hoyle', cno: 'cno', spall: 'spallation', n13c: 'sprocess', n22ne: 'sprocess', oklo: 'fission' };
 
 export function ReactorPanel() {
   game.version.value;
@@ -84,6 +87,7 @@ export function ReactorPanel() {
             )}
             {!folded && list.map((c) => <ChannelCard key={c.id} def={c} nudge={c.id === nudgeId} advise={!guided} />)}
             {!folded && era.id === 'silicon' && (s.discovered.includes('Ni') || coreMass(s) > 0) && <IronCore />}
+            {!folded && era.id === 'actinides' && <OkloPanel />}
           </section>
         );
       })}
@@ -114,6 +118,39 @@ function IronCore() {
         <div class="warn">{r >= 1
           ? `Past the Chandrasekhar limit: the core is collapsing. Stellar Collapse now pays ×${1 + m.coreBonus} Stardust.`
           : `A heavier core gets hotter: gamma rays shatter iron back into helium, eating energy. Collapse near 1.44 M☉ for up to ×${1 + m.coreBonus} Stardust.`}</div>
+      </div>
+      <div />
+    </div>
+  );
+}
+
+/** The Oklo Pile's fuel: the uranium-235 stock, the reserve it leaves for the chains, and the Control Rods. */
+function OkloPanel() {
+  const s = game.s;
+  const [rods, setRods] = useState(false);
+  const m = computeMods(s);
+  const floor = s.oklo.reserve * s.oklo.top;
+  const burn = Math.max(0, s.act.u235 - floor);
+  const rodsOpen = featureOpen(s, 'rods');
+  const q = stepResponse(s.rodPid, 'rods').q;
+  return (
+    <div class="card oklo" style={{ '--accent': '#b2f25c' }}>
+      <div class="ico"><img src={nucleusDataUrl(92, 143, 4)} alt="" /></div>
+      <div class="mid">
+        <div class="name">Uranium-235 fuel<Why id="fission" /> <span class="num" style={{ color: 'var(--muted)', fontWeight: 600 }}>{fmtNum(s.act.u235)}</span></div>
+        <div class="eq wrap">Every atom burned is gone from the actinium chain: protactinium, actinium and francium grow in from what's left.</div>
+        <label class="reserve">
+          <span>Reserve <b class="num">{Math.round(s.oklo.reserve * 100)}%</b> of your peak ({fmtNum(floor)})</span>
+          <input type="range" min={0} max={1} step={0.05} value={s.oklo.reserve} aria-label="Uranium-235 reserve"
+            onInput={(e) => game.setOkloReserve(Number((e.target as HTMLInputElement).value))} />
+        </label>
+        <div class="stat"><span>{burn > 0 ? `${fmtNum(burn)} above the reserve` : 'At the reserve: the pile is idle'}</span>{rodsOpen && <span class="m">rods ×{m.okloPower.toFixed(2)}</span>}</div>
+        {rodsOpen && (
+          <>
+            <button class={`btn ${rods ? 'on' : ''}`} style={{ marginTop: '6px' }} onClick={() => setRods(!rods)} aria-expanded={rods}>{rods ? 'Close' : `Control Rods · loop ${Math.round(q * 100)}%`}</button>
+            {rods && <PidPanel plant="rods" />}
+          </>
+        )}
       </div>
       <div />
     </div>

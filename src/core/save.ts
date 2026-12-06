@@ -85,7 +85,7 @@ export function migrate(raw: Partial<GameState>): GameState {
   s.rperks = counts(raw.rperks);
   s.remnants = Array.isArray(raw.remnants) ? raw.remnants.filter((r) => r && (r.k === 'ns' || r.k === 'bh')).map((r) => ({ ...r })) : [];
   s.rcharted = Array.isArray(raw.rcharted) ? raw.rcharted.filter((x) => typeof x === 'string') : [];
-  s.flood = raw.flood && (raw.flood.k === 'ns' || raw.flood.k === 'bh') && Number.isFinite(raw.flood.t) && Number.isFinite(raw.flood.atoms) ? { ...raw.flood, dust: Number.isFinite(raw.flood.dust) ? raw.flood.dust : 0 } : null;
+  s.flood = raw.flood && (raw.flood.k === 'ns' || raw.flood.k === 'bh') && Number.isFinite(raw.flood.t) && Number.isFinite(raw.flood.atoms) ? { ...raw.flood, on: !!raw.flood.on, dust: Number.isFinite(raw.flood.dust) ? raw.flood.dust : 0 } : null;
   s.oklo = { ...fresh.oklo, ...raw.oklo };
   finiteFrom(s.oklo, fresh.oklo);
   s.oklo.reserve = Math.max(0, Math.min(1, s.oklo.reserve));

@@ -1,4 +1,4 @@
-import { LADDER, nextRung, rungAt, rungsAt, type Rung } from '../data/ladder';
+import { LADDER, nextNovaRung, nextRung, rungAt, rungsAt, type Rung } from '../data/ladder';
 import { STAR_BY_ID, STARS, fmtTemp, type StarClass } from '../data/stars';
 import type { GameState } from '../core/state';
 import { IconLock } from './icons';
@@ -67,6 +67,8 @@ export function LadderTrack({ s }: { s: GameState }) {
       </div>
       {nx ? (
         <div class="lt-next">Collapse {rungAt(s, nx)} brings <b>{nx.name}</b></div>
+      ) : nextNovaRung(s) && s.discovered.includes('Po') ? (
+        <div class="lt-next">Supernova {nextNovaRung(s)!.at} brings <b>{nextNovaRung(s)!.name}</b></div>
       ) : (
         <div class="lt-next">Every rung of the Star Ladder is open.</div>
       )}

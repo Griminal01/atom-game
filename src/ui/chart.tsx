@@ -11,6 +11,7 @@ import { STAR_BY_ID } from '../data/stars';
 import { game } from '../game';
 import { LockedTeaser } from './star';
 import { Why } from './explain';
+import { ChainsView } from './chains';
 
 // chart frame: N across, Z up
 const N0 = 25, N1 = 129, Z0 = 24.5, Z1 = 85.5;
@@ -46,7 +47,27 @@ function cellFill(l: number): string {
   return `rgba(255,${Math.round(240 - (l - 0.6) * 120)},${Math.round(200 - (l - 0.6) * 300)},${(0.55 + l * 0.45).toFixed(2)})`;
 }
 
+/** The Chart tab: the s-process board, and once a supernova has happened, the decay chains. */
 export function ChartPanel() {
+  game.version.value;
+  const s = game.s;
+  const chains = featureOpen(s, 'chains');
+  const view = chains ? game.chartView.value : 'chart';
+  return (
+    <>
+      {chains && (
+        <div class="seg lab-seg" style={{ marginBottom: '10px' }}>
+          {([['chart', 'Neutron capture'], ['chains', 'Decay chains']] as const).map(([v, label]) => (
+            <button key={v} class={view === v ? 'on' : ''} onClick={() => { game.chartView.value = v; }}>{label}</button>
+          ))}
+        </div>
+      )}
+      {view === 'chains' ? <ChainsView /> : <SChart />}
+    </>
+  );
+}
+
+function SChart() {
   game.version.value; // hook-state component: subscribe directly
   const s = game.s;
   const m = computeMods(s);

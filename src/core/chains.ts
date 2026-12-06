@@ -46,6 +46,7 @@ export function chainTick(s: GameState, dt: number, m: Mods): void {
   const bars = parentBars(s);
   s.made.Th = Math.max(s.made.Th ?? 0, bars.Th);
   s.made.U = Math.max(s.made.U ?? 0, bars.U);
+  s.oklo.top = Math.max(s.oklo.top, s.act.u235);
   for (const d of DAUGHTERS) {
     const target = equilibrium(s, d.sym);
     const now = s.chain[d.sym] ?? 0;

@@ -32,6 +32,8 @@ import { applyUpdate, initUpdates } from './platform/update';
 import * as X from './core/experiments';
 import { markExplained, pendingExplainers } from './core/explainers';
 import type { LabResult } from './core/experiments';
+import * as Nova from './core/supernova';
+import { freezeFlood, type FloodResult } from './core/rprocess';
 
 export type Tab = 'reactor' | 'collider' | 'lab' | 'chart' | 'table' | 'cosmos';
 
@@ -45,7 +47,10 @@ export type Modal =
   | { k: 'collapsed'; gain: number }
   | { k: 'labStart'; kind: 'exp' | 'daily'; id: string }
   | { k: 'labDone'; result: LabResult }
-  | { k: 'explain'; id: string; beat: number };
+  | { k: 'explain'; id: string; beat: number }
+  | { k: 'nova' }
+  | { k: 'flood' }
+  | { k: 'floodDone'; r: FloodResult };
 
 export interface Toast { id: number; text: string; sub?: string; color?: string; action?: { label: string; fn: () => void }; icon?: 'trophy'; tap?: () => void }
 
@@ -77,6 +82,9 @@ class Game {
   cardOpen = signal<string | null>(null);
   /** which page the Table tab shows */
   awardsTab = signal<'table' | 'awards' | 'stats' | 'guides'>('table');
+  /** which part of the Cosmos tab is showing, and of the Chart tab */
+  cosmosView = signal<'stars' | 'remnants' | 'exp'>('stars');
+  chartView = signal<'chart' | 'chains'>('chart');
   /** which ring the Collider panel shows (0 Booster, 1 Synchrotron) */
   ringView = signal(0);
   modal = signal<Modal | null>(null);
@@ -145,6 +153,7 @@ class Game {
 
     if (rep && rep.result.energy > 0) this.showModal({ k: 'offline', rep });
     if (!this.s.seenIntro) this.showModal({ k: 'intro', page: 0 });
+    if (this.s.flood) this.showModal({ k: 'flood' });
 
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) saveGame(this.s);
@@ -307,6 +316,10 @@ class Game {
         // hold the zoom-out until the discovery card is dismissed, so it is seen
         this.zoomHold = true;
         break;
+      case 'freeze':
+        // the flood froze out by itself (time ran out, or the Freeze-out Controller called it)
+        this.floodFrozen(e.r);
+        break;
       case 'unlock': {
         const d = CHANNEL_BY_ID[e.id];
         this.toast(`New reaction: ${d.name}`, d.eq, '#' + d.color.toString(16).padStart(6, '0'));
@@ -414,8 +427,8 @@ class Game {
     if (before > 0.04 && this.s.orbit <= 0.04) { haptic.tap(); synth.tap(true, 0); }
   }
 
-  setPid(p: Partial<St.Pid>): void {
-    St.setPid(this.s, p);
+  setPid(p: Partial<St.Pid>, plant: St.Plant = 'beam'): void {
+    St.setPid(this.s, p, plant);
     this.bump();
   }
 
@@ -630,6 +643,73 @@ class Game {
     this.bump();
   }
 
+  // ------------------------------------------------------------- Phase 4: supernova
+
+  /** Remnant Mass, the remnant and the flood: the second prestige layer. */
+  async supernova(nextStar?: string): Promise<void> {
+    const r = Nova.supernova(this.s, nextStar);
+    if (!r) { synth.denied(); return; }
+    this.modal.value = null;
+    this.rate = Game.freshRate();
+    this.slot.value = null;
+    this.moveFrom.value = null;
+    synth.collapse();
+    haptic.discovery();
+    this.cinematic = true;
+    try {
+      this.renderer.burstFx(0xffffff);
+      await Promise.race([this.renderer.playDiscovery(26, 30, r.remnant.k === 'ns' ? 0x74c0fc : 0x9775fa), new Promise((ok) => setTimeout(ok, 4000))]);
+      this.renderer.burstFx(r.remnant.k === 'ns' ? 0x74c0fc : 0x9775fa);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      this.cinematic = false;
+    }
+    saveGame(this.s);
+    this.pushView();
+    this.modal.value = { k: 'flood' };
+    this.bump();
+  }
+
+  /** The core bounces: the flood starts on screen. */
+  startFlood(): void {
+    if (!this.s.flood || this.s.flood.on) return;
+    this.s.flood.on = true;
+    synth.milestone();
+    haptic.milestone();
+    this.bump();
+  }
+
+  /** The player calls freeze-out. */
+  freeze(): void {
+    const r = freezeFlood(this.s);
+    if (!r) return;
+    this.floodFrozen(r);
+  }
+
+  private floodFrozen(r: FloodResult): void {
+    synth.discovery();
+    haptic.discovery();
+    this.renderer.burstFx(0xb2f25c);
+    saveGame(this.s);
+    if (this.modal.value?.k === 'flood') this.modal.value = { k: 'floodDone', r };
+    else this.showModal({ k: 'floodDone', r });
+    this.bump();
+  }
+
+  buyRPerk(id: string): void {
+    if (!Nova.buyRPerk(this.s, id)) { synth.denied(); return; }
+    synth.milestone();
+    haptic.milestone();
+    this.renderer.burstFx(0x9fc3ff);
+    this.bump();
+  }
+
+  setOkloReserve(v: number): void {
+    this.s.oklo.reserve = Math.max(0, Math.min(1, Math.round(v * 20) / 20));
+    this.bump();
+  }
+
   // ------------------------------------------------------------- experiments
 
   startLab(kind: 'exp' | 'daily', id: string): void {
@@ -679,8 +759,9 @@ class Game {
 
   private async discovery(sym: string, quarks: number): Promise<void> {
     const el = ELEMENT_BY_SYM[sym];
-    const isoKey = (Object.keys(ISOTOPES) as Iso[]).find((k) => ISOTOPES[k].el === sym && k !== 'd' && k !== 'he3')!;
-    const iso = ISOTOPES[isoKey];
+    const isoKey = (Object.keys(ISOTOPES) as Iso[]).find((k) => ISOTOPES[k].el === sym && k !== 'd' && k !== 'he3');
+    // past iron the elements have no stock isotope: draw the nucleus from the element's mass number
+    const iso = isoKey ? ISOTOPES[isoKey] : { n: Math.max(0, Math.round(parseFloat(el.mass.replace(/[()]/g, ''))) - el.z) };
     synth.discovery();
     haptic.discovery();
     saveGame(this.s);

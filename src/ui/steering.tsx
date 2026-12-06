@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { FOCUS_MAX, HOLD_BEST, PID_RANGE, focusMult, holdDrift, steeringOpen, stepResponse, type Pid } from '../core/steering';
+import { FOCUS_MAX, HOLD_BEST, PID_RANGE, focusMult, holdDrift, steeringOpen, stepResponse, type Pid, type Plant } from '../core/steering';
 import { RUNG, nextRung } from '../data/ladder';
 import { game } from '../game';
 import { LockedTeaser } from './star';
@@ -41,17 +41,20 @@ export function SteeringCard() {
         Drag on the ring toward its centre to steer the beam back (up to ×{(1 + FOCUS_MAX).toFixed(1)} luminosity).
         Your PID loop holds it at <b>{hold}%</b>{q < 0.98 ? ': tune it to hold it closer.' : ', as close as the monitors allow.'}
       </div>
-      {open && <PidPanel />}
+      {open && <PidPanel plant="beam" />}
     </div>
   );
 }
 
 const W = 300, H = 120, PAD = 6;
 
-function PidPanel() {
+/** The tuning panel: the loop's step response and its three gains. Shared by beam steering and the Control Rods. */
+export function PidPanel({ plant = 'beam' }: { plant?: Plant }) {
   const s = game.s;
-  const p = s.pid;
-  const r = stepResponse(p);
+  const rods = plant === 'rods';
+  const p = rods ? s.rodPid : s.pid;
+  const r = stepResponse(p, plant);
+  const thing = rods ? 'the pile' : 'the beam';
   // y range: 0 .. max(1.6, peak) so overshoot is visible
   const top = Math.max(1.5, ...r.y.map((v) => Math.min(v, 3)));
   const sx = (i: number) => PAD + (i / (r.y.length - 1)) * (W - PAD * 2);
@@ -59,12 +62,12 @@ function PidPanel() {
   const path = r.y.map((v, i) => `${i ? 'L' : 'M'}${sx(i).toFixed(1)},${sy(v).toFixed(1)}`).join(' ');
   const band = [sy(1.05), sy(0.95)];
   const qPct = Math.round(r.q * 100);
-  const verdict = !r.stable ? 'Unstable: the beam is swinging into the wall. Lower Kp or Ki, or add Kd.'
-    : r.overshoot > 0.2 ? 'Too much overshoot: the beam swings past centre. Add Kd or lower Kp.'
+  const verdict = !r.stable ? (rods ? 'Unstable: the power is oscillating. Lower Kp or Ki, or add Kd.' : 'Unstable: the beam is swinging into the wall. Lower Kp or Ki, or add Kd.')
+    : r.overshoot > 0.2 ? (rods ? 'Too much overshoot: power surges past the setpoint. Add Kd or lower Kp.' : 'Too much overshoot: the beam swings past centre. Add Kd or lower Kp.')
     : r.settle >= 7.9 ? 'Too slow: it never settles. Raise Kp, and Ki to clear the offset.'
     : qPct >= 98 ? 'Textbook. Fast, settled, barely any overshoot.'
     : qPct >= 75 ? 'Good loop. A little more tuning will hold the beam tighter.'
-    : 'It works, but it\'s sluggish or ringing. Keep tuning.';
+    : `It works, but it's sluggish or ringing. Keep tuning ${thing}.`;
   return (
     <div class="pid">
       <svg viewBox={`0 0 ${W} ${H}`} class="pid-plot" role="img" aria-label={`Step response, quality ${qPct}%`}>
@@ -81,10 +84,12 @@ function PidPanel() {
         <span>Quality <b class="num" style={{ color: qPct >= 90 ? 'var(--mint)' : qPct >= 50 ? 'var(--text)' : 'var(--amber)' }}>{qPct}%</b></span>
       </div>
       <div class="pid-verdict">{verdict}</div>
-      {(['kp', 'ki', 'kd'] as const).map((k) => <Gain key={k} k={k} v={p[k]} />)}
+      {(['kp', 'ki', 'kd'] as const).map((k) => <Gain key={k} k={k} v={p[k]} plant={plant} />)}
       <div class="pid-foot">
-        Corrector magnet, power supply and beam position monitor (with a 0.25 s readout lag) in a loop.
-        At 100% the loop holds the orbit at {Math.round((1 - HOLD_BEST) * 100)}% off centre, online and offline.
+        {rods
+          ? <>Rod drive, delayed-neutron precursors and an ion chamber in a loop. Delayed neutrons (0.65% of them, seconds late) are why a reactor can be controlled at all. At 100% the pile runs ×3 as hard.</>
+          : <>Corrector magnet, power supply and beam position monitor (with a 0.25 s readout lag) in a loop.
+            At 100% the loop holds the orbit at {Math.round((1 - HOLD_BEST) * 100)}% off centre, online and offline.</>}
       </div>
     </div>
   );
@@ -96,17 +101,17 @@ const NAMES: Record<keyof Pid, [string, string]> = {
   kd: ['Kd', 'Derivative: brake as it closes in, to stop overshoot'],
 };
 
-function Gain({ k, v }: { k: keyof Pid; v: number }) {
+function Gain({ k, v, plant }: { k: keyof Pid; v: number; plant: Plant }) {
   const [lo, hi, step] = PID_RANGE[k];
   const [name, help] = NAMES[k];
   return (
     <label class="gain">
       <span class="gn"><b>{name}</b><small>{help}</small></span>
       <span class="gs">
-        <button class="nud" aria-label={`Lower ${name}`} onClick={(e) => { e.preventDefault(); game.setPid({ [k]: v - step }); }}>−</button>
+        <button class="nud" aria-label={`Lower ${name}`} onClick={(e) => { e.preventDefault(); game.setPid({ [k]: v - step }, plant); }}>−</button>
         <input type="range" min={lo} max={hi} step={step} value={v} aria-label={name}
-          onInput={(e) => game.setPid({ [k]: Number((e.target as HTMLInputElement).value) })} />
-        <button class="nud" aria-label={`Raise ${name}`} onClick={(e) => { e.preventDefault(); game.setPid({ [k]: v + step }); }}>+</button>
+          onInput={(e) => game.setPid({ [k]: Number((e.target as HTMLInputElement).value) }, plant)} />
+        <button class="nud" aria-label={`Raise ${name}`} onClick={(e) => { e.preventDefault(); game.setPid({ [k]: v + step }, plant); }}>+</button>
         <b class="num gv">{v.toFixed(2)}</b>
       </span>
     </label>
