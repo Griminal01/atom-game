@@ -368,26 +368,65 @@ export function placeCost(s: GameState, t: CompType, m = computeMods(s), ring = 
   return def.placeBase * Math.pow(def.placeGrowth, count) * m.compDiscount * r.costMult;
 }
 
-export function upgradeCost(s: GameState, slot: number, m = computeMods(s)): number {
+/** Price of the next n levels of the part in a slot (a geometric series, like the reactions). */
+export function upgradeCost(s: GameState, slot: number, m = computeMods(s), n = 1): number {
   const sl = s.slots[slot];
   if (!sl) return Infinity;
   const def = COMP_BY_ID[sl.t];
-  return def.upBase * Math.pow(def.upGrowth, sl.l) * m.compDiscount * RINGS[ringOf(slot)].costMult;
+  const first = def.upBase * Math.pow(def.upGrowth, sl.l) * m.compDiscount * RINGS[ringOf(slot)].costMult;
+  return n <= 1 ? first : (first * (Math.pow(def.upGrowth, n) - 1)) / (def.upGrowth - 1);
+}
+
+/** How many levels of the part in a slot the energy on hand pays for. */
+export function upgradeMaxAffordable(s: GameState, slot: number, m = computeMods(s)): number {
+  const sl = s.slots[slot];
+  if (!sl) return 0;
+  const first = upgradeCost(s, slot, m);
+  if (s.energy < first) return 0;
+  const g = COMP_BY_ID[sl.t].upGrowth;
+  let n = Math.max(1, Math.floor(Math.log(1 + (s.energy * (g - 1)) / first) / Math.log(g)));
+  while (n > 1 && upgradeCost(s, slot, m, n) > s.energy) n--; // float rounding at the edge
+  return n;
+}
+
+/** Share of what a part cost (placing it and every upgrade, at today's prices) that selling it returns. */
+export const SELL_REFUND = 0.5;
+
+/** Energy back for selling the part in a slot. Always less than buying it again, so it can't be farmed. */
+export function sellValue(s: GameState, slot: number, m = computeMods(s)): number {
+  const sl = s.slots[slot];
+  if (!sl) return 0;
+  const def = COMP_BY_ID[sl.t];
+  const ring = ringOf(slot);
+  const r = RINGS[ring];
+  const others = s.slots.slice(r.start, r.start + r.n).filter((x) => x && x.t === sl.t).length - 1;
+  const k = m.compDiscount * r.costMult;
+  const place = def.placeBase * Math.pow(def.placeGrowth, others) * k;
+  const g = def.upGrowth;
+  const ups = sl.l > 1 ? (def.upBase * k * (Math.pow(g, sl.l) - g)) / (g - 1) : 0; // levels 1 → l
+  return SELL_REFUND * (place + ups);
 }
 
 // ---------- research / scientists / perks ----------
 
 /** Cheapest-first list of tree nodes that can be bought right now (ignoring Data). */
+/** Grant Freeze experiment: research is closed. Cheap check, called in tight loops. */
+export function researchFrozen(s: GameState): boolean {
+  return s.lab?.kind === 'exp' && s.lab.id === 'frozen';
+}
+
 export function researchFrontier(s: GameState): typeof RESEARCH {
   return RESEARCH.filter((r) => researchAvailable(s, r.id)).sort((a, b) => a.cost - b.cost);
 }
 
 /** How many nodes "Buy all" would get, buying cheapest-first as new ones open. */
 export function buyAllPreview(s: GameState): { count: number; cost: number } {
+  if (researchFrozen(s)) return { count: 0, cost: 0 };
   const owned = new Set(s.research);
   let data = s.data, count = 0, cost = 0;
   for (;;) {
-    const next = RESEARCH.filter((r) => !owned.has(r.id) && r.req.every((q) => owned.has(q)) && r.cost <= data)
+    // same rules as buying: prerequisites owned and the Star Ladder rung open
+    const next = RESEARCH.filter((r) => !owned.has(r.id) && r.req.every((q) => owned.has(q)) && (!r.gate || featureOpen(s, r.gate)) && r.cost <= data)
       .sort((a, b) => a.cost - b.cost)[0];
     if (!next) break;
     owned.add(next.id); data -= next.cost; cost += next.cost; count++;

@@ -127,3 +127,24 @@ describe('automation', () => {
     expect(s.stocks.c12).toBeGreaterThan(c0);
   });
 });
+
+describe('Research all: preview matches what buying gets', () => {
+  it('after buying everything, nothing is left counted as affordable (Star Ladder gates respected)', () => {
+    const s = newGame(0);
+    s.data = 1e300;
+    expect(RESEARCH.some((r) => r.gate)).toBe(true);
+    const preview = buyAllPreview(s);
+    const got = buyAllResearch(s);
+    expect(got.length).toBe(preview.count);
+    expect(buyAllPreview(s).count).toBe(0);
+    expect(got.length).toBeLessThan(RESEARCH.length); // gated branches stay locked on a fresh save
+  });
+
+  it('Grant Freeze: buying all stops at once instead of looping forever', () => {
+    const s = newGame(0);
+    s.data = 1e300;
+    s.lab = { kind: 'exp', id: 'frozen', main: newGame(0) } as never;
+    expect(buyAllPreview(s).count).toBe(0);
+    expect(buyAllResearch(s)).toEqual([]);
+  });
+});

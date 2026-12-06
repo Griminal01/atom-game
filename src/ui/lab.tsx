@@ -55,6 +55,7 @@ export function LabPanel() {
 // ---------------------------------------------------------------- tree
 
 function TreeView() {
+  game.version.value; // subscribe: hook-state components skip parent re-renders under @preact/signals
   const s = game.s;
   const m = computeMods(s);
   const [sel, setSel] = useState<string | null>(null);

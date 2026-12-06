@@ -88,6 +88,7 @@ function Elements() {
 }
 
 function Awards() {
+  game.version.value; // subscribe: hook-state components skip parent re-renders under @preact/signals
   const s = game.s;
   const [sel, setSel] = useState<string | null>(null);
   const got = new Set(s.achievements);

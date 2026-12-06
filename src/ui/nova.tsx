@@ -332,6 +332,7 @@ function RemnantGlyph({ r, x, y, t }: { r: Remnant; x: number; y: number; t: num
 }
 
 export function RemnantField() {
+  game.version.value; // subscribe: hook-state components skip parent re-renders under @preact/signals
   const s = game.s;
   const t = useClock('field', 0.5);
   return (

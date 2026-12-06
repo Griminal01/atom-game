@@ -1,5 +1,6 @@
 import { fmtEnergy, fmtNum } from '../core/format';
-import { barrierOf, channelUnlocked, colliderStats, computeMods, power } from '../core/rules';
+import { barrierOf, channelUnlocked, colliderStats, computeMods, power, sellValue, upgradeMaxAffordable } from '../core/rules';
+import { useState } from 'preact/hooks';
 import { CHANNELS } from '../data/channels';
 import { COMP_BY_ID, COMPONENTS, RINGS, isIP, ringOf } from '../data/components';
 import { game } from '../game';
@@ -141,6 +142,7 @@ function SlotDetail({ slot }: { slot: number }) {
   const m = computeMods(s);
   const c = colliderStats(s, m);
   const sl = s.slots[slot];
+  const [sellAsk, setSellAsk] = useState<number | null>(null);
   if (!sl) {
     return (
       <div class="detail">
@@ -167,11 +169,15 @@ function SlotDetail({ slot }: { slot: number }) {
   }
   const d = COMP_BY_ID[sl.t];
   const st = c.slots[slot];
-  const cost = game.upgradeCost(slot);
+  const mode = s.settings.buyMode;
+  const n = mode === 0 ? Math.max(1, upgradeMaxAffordable(s, slot, m)) : mode;
+  const cost = game.upgradeCost(slot, n);
   const ok = cost <= s.energy;
   const q = sl.q > s.time;
   const unit = sl.t === 'dipole' || sl.t === 'rf' ? ' MeV' : sl.t === 'cryo' ? ' cooling' : sl.t === 'detector' ? ' data/s' : ' lumi';
-  const nextOut = (st.out * power(sl.l + 1)) / power(sl.l);
+  const nextOut = (st.out * power(sl.l + n)) / power(sl.l);
+  const asking = sellAsk === slot;
+  const refund = sellValue(s, slot, m);
   return (
     <div class="detail" style={{ borderColor: d.css }}>
       <div class="row">
@@ -183,22 +189,48 @@ function SlotDetail({ slot }: { slot: number }) {
       <p>{d.desc}</p>
       <div class="kv">
         <span>{d.stat}</span><span>{fmtNum(st.out, true)}{unit}</span>
-        <span>Next level</span><span>{fmtNum(nextOut, true)}{unit}</span>
+        <span>{n > 1 ? `At Lv ${sl.l + n}` : 'Next level'}</span><span>{fmtNum(nextOut, true)}{unit}</span>
         <span>Neighbour bonus</span><span style={{ color: st.bonus > 1 ? 'var(--gold)' : undefined }}>×{st.bonus.toFixed(2)}</span>
         <span>Heat</span><span>{fmtNum(st.heat, true)}</span>
       </div>
       {q && (
         <button class="buy ok wide gold" style={{ marginBottom: '8px' }} onClick={() => game.vent(slot)}>QUENCHED: TAP TO VENT</button>
       )}
+      {!tutStep(s) && (
+        <div class="row up-mode">
+          <span class="s">Upgrade by</span>
+          <div class="seg">
+            {([1, 10, 0] as const).map((v) => (
+              <button key={v} class={mode === v ? 'on' : ''} onClick={() => game.setSetting('buyMode', v)}>{v === 0 ? 'MAX' : `×${v}`}</button>
+            ))}
+          </div>
+        </div>
+      )}
       <div class="row">
         <button class={`buy wide grow ${ok ? 'ok' : ''} ${ok && guideWants(sl) ? 'nudge' : ''}`} onClick={() => game.upgrade(slot)}>
-          <span class="x">Upgrade</span>
+          <span class="x">{n > 1 ? `+${n} Lv` : 'Upgrade'}</span>
           <span class="c num"><IconBolt color="currentColor" />{fmtEnergy(cost)}</span>
         </button>
         <button class={`btn ${game.moveFrom.value === slot ? 'on' : ''}`} style={{ height: '48px' }} onClick={() => { game.moveFrom.value = game.moveFrom.value === slot ? null : slot; game.bump(); }}>
           Move
         </button>
+        {!tutStep(s) && (
+          <button class={`btn sell ${asking ? 'on' : ''}`} style={{ height: '48px' }} disabled={q} onClick={() => setSellAsk(asking ? null : slot)}>
+            Sell
+          </button>
+        )}
       </div>
+      {asking && (
+        <div class="sell-ask">
+          <p>Sell this {d.name} (Lv {sl.l}) for <b class="num">+{fmtEnergy(refund)}</b>? That's half of what it cost at today's prices. The slot is left empty.</p>
+          <div class="row">
+            <button class="buy ok wide grow red" onClick={() => { setSellAsk(null); game.sell(slot); }}>
+              <span class="x">Sell</span><span class="c num"><IconBolt color="currentColor" />+{fmtEnergy(refund)}</span>
+            </button>
+            <button class="btn" style={{ height: '48px' }} onClick={() => setSellAsk(null)}>Keep</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

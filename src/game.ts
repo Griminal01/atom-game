@@ -7,6 +7,7 @@ import { synth } from './audio/synth';
 import { beatError } from './beat';
 import * as A from './core/actions';
 import { fmtEnergy, fmtNum, setNotation } from './core/format';
+import { COMP_BY_ID } from './data/components';
 import {
   canCollapse, channelUnlocked, stardustGain, colliderStats, computeMods, nextDiscovery, nextMilestone, placeCost, upgradeCost,
   MILESTONE_EVERY,
@@ -519,12 +520,29 @@ class Game {
   }
 
   upgrade(slot: number): void {
-    if (!A.upgradeComponent(this.s, slot)) { synth.denied(); return; }
+    const from = this.s.slots[slot]?.l ?? 0;
+    const n = A.upgradeComponent(this.s, slot, this.s.settings.buyMode);
+    if (!n) { synth.denied(); return; }
     synth.buy();
     haptic.buy();
     const sl = this.s.slots[slot]!;
-    this.renderer.slotFx(slot, sl.l % 25 === 0 ? 0xffd43b : 0x9ad7ff);
-    if (sl.l % 25 === 0) { synth.milestone(); this.toast('Component ×2!', `Level ${sl.l} reached`, '#ffd43b'); }
+    const mile = Math.floor(sl.l / 25) > Math.floor(from / 25);
+    this.renderer.slotFx(slot, mile ? 0xffd43b : 0x9ad7ff);
+    if (mile) { synth.milestone(); this.toast('Component ×2!', `Level ${Math.floor(sl.l / 25) * 25} reached`, '#ffd43b'); }
+    this.pushView();
+    this.bump();
+  }
+
+  /** Sell the part in a slot (the UI asks to confirm first). */
+  sell(slot: number): void {
+    const t = this.s.slots[slot]?.t;
+    const v = A.sellComponent(this.s, slot);
+    if (!t || !v) { synth.denied(); return; }
+    synth.buy();
+    haptic.buy();
+    this.renderer.slotFx(slot, 0xff8787);
+    if (this.moveFrom.value === slot) this.moveFrom.value = null;
+    this.toast(`Sold ${COMP_BY_ID[t].name}`, `+${fmtEnergy(v)} back`, '#ff8787');
     this.pushView();
     this.bump();
   }
@@ -956,7 +974,7 @@ class Game {
   }
 
   placeCost(t: CompType, slot: number): number { return placeCost(this.s, t, computeMods(this.s), Math.max(0, ringOf(slot))); }
-  upgradeCost(slot: number): number { return upgradeCost(this.s, slot); }
+  upgradeCost(slot: number, n = 1): number { return upgradeCost(this.s, slot, undefined, n); }
 }
 
 export const game = new Game();

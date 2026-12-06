@@ -51,7 +51,7 @@ function candidates(s: GameState): Action[] {
     out.push({ label: `ch:${id}`, cost: channelCost(s, id, m), apply: (x) => buyChannel(x, id) > 0 });
   }
   s.slots.forEach((sl, i) => {
-    if (sl) out.push({ label: `up:${sl.t}@${i}`, cost: upgradeCost(s, i), apply: (x) => upgradeComponent(x, i) });
+    if (sl) out.push({ label: `up:${sl.t}@${i}`, cost: upgradeCost(s, i), apply: (x) => upgradeComponent(x, i) > 0 });
   });
   const empty = s.slots.map((sl, i) => (sl || ringOf(i) >= s.rings ? -1 : i)).filter((i) => i >= 0);
   // a couple of empty slots per ring is plenty to judge a placement: the rest are the same choice

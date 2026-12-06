@@ -126,6 +126,7 @@ function IronCore() {
 
 /** The Oklo Pile's fuel: the uranium-235 stock, the reserve it leaves for the chains, and the Control Rods. */
 function OkloPanel() {
+  game.version.value; // subscribe: hook-state components skip parent re-renders under @preact/signals
   const s = game.s;
   const [rods, setRods] = useState(false);
   const m = computeMods(s);

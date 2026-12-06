@@ -8,7 +8,7 @@ import { RESEARCH_BY_ID } from '../data/research';
 import { SCIENTIST_BY_ID } from '../data/scientists';
 import {
   canCollapse, channelCost, perkCost, channelUnlocked, computeMods, maxAffordable, placeCost,
-  paperCost, refineCost, refineMaxAffordable, refineUnlocked, researchAvailable, researchFrontier, stardustGain, upgradeCost,
+  paperCost, refineCost, refineMaxAffordable, refineUnlocked, researchAvailable, researchFrontier, stardustGain, upgradeCost, upgradeMaxAffordable, sellValue, researchFrozen,
 } from './rules';
 import { burst, addAtoms, type ExoticKind, type TickResult } from './sim';
 import { sproCollapse } from './sprocess';
@@ -36,14 +36,28 @@ export function placeComponent(s: GameState, slot: number, t: CompType): boolean
   return true;
 }
 
-export function upgradeComponent(s: GameState, slot: number): boolean {
+/** Upgrade the part in a slot: 1 or 10 levels, or (mode 0) as many as the energy on hand pays for. */
+export function upgradeComponent(s: GameState, slot: number, mode: 1 | 10 | 0 = 1): number {
   const sl = s.slots[slot];
-  if (!sl) return false;
-  const cost = upgradeCost(s, slot);
-  if (cost > s.energy) return false;
+  if (!sl) return 0;
+  const m = computeMods(s);
+  const n = mode === 0 ? upgradeMaxAffordable(s, slot, m) : mode;
+  if (n <= 0) return 0;
+  const cost = upgradeCost(s, slot, m, n);
+  if (cost > s.energy) return 0;
   s.energy -= cost;
-  sl.l += 1;
-  return true;
+  sl.l += n;
+  return n;
+}
+
+/** Sell the part in a slot for part of what it cost, leaving the slot empty for something else. */
+export function sellComponent(s: GameState, slot: number): number {
+  const sl = s.slots[slot];
+  if (!sl || sl.q > s.time) return 0; // vent a quenched magnet first
+  const v = sellValue(s, slot);
+  s.energy += v;
+  s.slots[slot] = null;
+  return v;
 }
 
 /** Swap two slots (free): lets players rearrange for adjacency bonuses. */
@@ -63,10 +77,7 @@ export function ventSlot(s: GameState, slot: number): boolean {
   return true;
 }
 
-/** Grant Freeze experiment: research is closed. Cheap check, called in tight loops. */
-export function researchFrozen(s: GameState): boolean {
-  return s.lab?.kind === 'exp' && s.lab.id === 'frozen';
-}
+export { researchFrozen } from './rules';
 
 export function buyResearch(s: GameState, id: string): boolean {
   const r = RESEARCH_BY_ID[id];
@@ -81,8 +92,7 @@ export function buyAllResearch(s: GameState): string[] {
   const got: string[] = [];
   for (;;) {
     const next = researchFrontier(s).find((r) => r.cost <= s.data);
-    if (!next) break;
-    buyResearch(s, next.id);
+    if (!next || !buyResearch(s, next.id)) break; // e.g. Grant Freeze: nothing can be bought
     got.push(next.id);
   }
   return got;
