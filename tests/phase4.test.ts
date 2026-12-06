@@ -213,8 +213,22 @@ describe('decay chains', () => {
     for (let i = 1; i < at.length; i++) expect(at[i]).toBeLessThan(at[i - 1]);
   });
 
+  it('a bar only counts once the element before it is found', () => {
+    const s = newGame(0);
+    s.act.np237 = 1e20;
+    const m = computeMods(s);
+    for (let i = 0; i < 30; i++) chainTick(s, 600, m);
+    expect(s.chain.Fr).toBeGreaterThan(0);
+    expect(s.made.Fr ?? 0).toBe(0);
+    s.discovered.push('Rn');
+    chainTick(s, 600, m);
+    expect(s.made.Fr).toBeGreaterThan(0);
+    expect(s.made.At ?? 0).toBe(0);
+  });
+
   it('bars keep their peak when the parent goes', () => {
     const s = newGame(0);
+    s.discovered.push('Rn');
     s.act.np237 = 1e20;
     const m = computeMods(s);
     for (let i = 0; i < 60; i++) chainTick(s, 600, m);
@@ -250,7 +264,7 @@ describe('decay chains', () => {
     const m = computeMods(a);
     for (let i = 0; i < 3600; i++) chainTick(a, 2, m);
     for (let i = 0; i < 12; i++) chainTick(b, 600, m);
-    for (const sym of ['Pa', 'Ra', 'Fr', 'At']) expect(b.chain[sym] / a.chain[sym]).toBeCloseTo(1, 1);
+    for (const sym of ['Pa', 'Ra', 'Ac', 'Rn', 'Fr', 'At']) expect(b.chain[sym] / a.chain[sym]).toBeCloseTo(1, 3);
     expect(b.act.np237 / a.act.np237).toBeCloseTo(1, 6);
   });
 });

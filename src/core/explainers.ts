@@ -145,7 +145,7 @@ export const EXPLAINERS: Explainer[] = [
     beats: [
       'An α decay throws out two protons and two neutrons: two steps down and to the left on the Chart. A β⁻ decay turns a neutron into a proton: one step up and to the left. Thorium and uranium walk down to lead this way.',
       'Each daughter is made as fast as its parent decays, and lost as fast as it decays itself. It grows until the two match: secular equilibrium. A daughter that lives a million times shorter settles a million times rarer.',
-      'So the rarest daughters need the biggest parent stocks. Fresh neptunium from a flood makes francium and astatine thousands of times faster than uranium, for a few hours after each supernova.',
+      'So the rarest daughters need the biggest parent stocks. Fresh neptunium from a flood makes francium and astatine thousands of times faster than uranium, for an hour or two after each supernova.',
     ],
   },
   {

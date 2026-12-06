@@ -19,7 +19,7 @@ import { COMPONENTS, ringOf } from '../src/data/components';
 import { PERKS } from '../src/data/perks';
 import { RPERKS } from '../src/data/remnants';
 import { STARS, starsUnlocked } from '../src/data/stars';
-import { buyRPerk, canSupernova, remnantGain, remnantOf, supernova } from '../src/core/supernova';
+import { buyRPerk, canSupernova, remnantGain, remnantOf, supernova, NOVA_REQUIRES } from '../src/core/supernova';
 import { bestFreeze, freezeFlood } from '../src/core/rprocess';
 import { CHANDRA, coreMass } from '../src/core/rules';
 import { SCIENTISTS } from '../src/data/scientists';
@@ -38,6 +38,9 @@ let FAST = false;
 const CHECKPOINTS = [60, 120, 300, 600, 1200, 1800, 2700, 3600, 5400, 7200, 7800, 9000, 10800, 12600, 14400];
 let STEP = 3;
 const TRACE_FROM = Number(process.env.TRACE_FROM ?? -1);
+// past polonium: purchases per re-plan, and how far beyond the bank a candidate may cost
+const LATE_GUARD = Number(process.env.LATE_GUARD ?? 40);
+const LATE_REACH = Number(process.env.LATE_REACH ?? 50);
 const MAX_COLLAPSES = Number(process.env.MAX_COLLAPSES ?? Infinity);
 const LIVE = !!process.env.LIVE;
 function say(log: string[], line: string): void { log.push(line); if (LIVE) console.log(line); }
@@ -82,6 +85,8 @@ function project(s: GameState, rate: number): number {
 }
 
 function decide(s: GameState, rate: number): void {
+  // after a supernova, Stardust also arrives mid-run (fission at freeze-out): spend it as it comes
+  if (s.supernovae > 0) { spendStardust(s); spendRemnant(s); }
   // research: buy everything affordable; then, when the next node is far off, sink spare Data
   buyAllResearch(s);
   const next = researchFrontier(s)[0]?.cost ?? Infinity;
@@ -135,12 +140,13 @@ function decide(s: GameState, rate: number): void {
     const idx = s.slots.findIndex((x) => x?.t === want);
     if (idx >= 0) { if (upgradeCost(s, idx) <= s.energy) upgradeComponent(s, idx); else if (upgradeCost(s, idx) < rate * 300) return; }
   }
-  for (let guard = 0; guard < 40; guard++) {
+  const late = FAST && s.discovered.includes(NOVA_REQUIRES);
+  for (let guard = 0; guard < (late ? LATE_GUARD : 40); guard++) {
     const base = project(s, rate);
     let best: Action | null = null;
     let bestScore = 0;
     for (const a of candidates(s)) {
-      if (a.cost > s.energy * 50 + rate * 600) continue; // too far off to matter
+      if (a.cost > (late ? s.energy * LATE_REACH + rate * 60 : s.energy * 50 + rate * 600)) continue; // too far off to matter
       const c = structuredClone(s);
       c.energy = Math.max(c.energy, a.cost); // evaluate as if affordable
       if (!a.apply(c)) continue;
@@ -199,7 +205,7 @@ function novaStar(s: GameState): string | undefined {
  * multi: keep collapsing whenever Stardust per hour of the run has peaked (the usual prestige
  * rule of thumb), spending Stardust on perks each time. Used to pace Phase 2 across many runs.
  */
-export function simulate(opts: { from?: GameState; active?: boolean; lock?: boolean; hours?: number; collapseAfter?: number; snapshotAt?: number[]; multi?: boolean; quiet?: boolean } = {}): BotResult {
+export function simulate(opts: { from?: GameState; active?: boolean; lock?: boolean; hours?: number; collapseAfter?: number; snapshotAt?: number[]; multi?: boolean; quiet?: boolean; onHour?: (t: number, s: GameState) => void; onMinute?: (t: number, s: GameState) => void } = {}): BotResult {
   const active = !!opts.active;
   LOCK = !!opts.lock;
   FAST = !!opts.multi;
@@ -221,9 +227,13 @@ export function simulate(opts: { from?: GameState; active?: boolean; lock?: bool
   const runs: { t: number; gain: number; len: number; reached: string }[] = [];
   for (let t = 0; t < T; t += 1) {
     if (opts.snapshotAt?.includes(t)) snapshots[t] = structuredClone(s);
+    if (opts.onHour && t > 0 && t % 3600 === 0) opts.onHour(t, s);
+    if (opts.onMinute && t % 60 === 0) opts.onMinute(t, s);
     // a new game is hand-fired until the Ion Source is built: tap about 4 times a second
     if (s.channels.source === 0) { for (let k = 0; k < 4; k++) tapBunch(s, false); if (t % 2 === 0) decide(s, rate); }
-    if (t >= nextDecide) { decide(s, rate); nextDecide = t + (FAST ? 12 : 5); }
+    // past polonium, income dwarfs any one purchase: re-planning every minute instead of every
+    // 12 s changes little and keeps the long Phase 4 campaigns fast enough to tune against
+    if (t >= nextDecide) { decide(s, rate); nextDecide = t + (FAST ? (s.discovered.includes(NOVA_REQUIRES) ? 60 : 12) : 5); }
     const r = step(s, 1);
     rate = rate * 0.9 + r.energy * 0.1;
     for (const e of r.events) {
@@ -261,6 +271,8 @@ export function simulate(opts: { from?: GameState; active?: boolean; lock?: bool
       s.flood.on = true;
       if (s.flood.t >= bestFreeze(s.flood.k)) {
         const r = freezeFlood(s);
+        // fission pays Stardust into a bare constellation: a player spends it straight away
+        if (r) { spendStardust(s); spendRemnant(s); }
         if (r) say(log, `${fmtTime(t).padStart(8)}  FREEZE-OUT R=${r.R.toFixed(0)} actinides ${JSON.stringify(Object.fromEntries(Object.entries(s.act).map(([k, v]) => [k, Number((v as number).toExponential(2))])))}`);
       }
     }
@@ -280,12 +292,15 @@ export function simulate(opts: { from?: GameState; active?: boolean; lock?: bool
       }
     }
     // with polonium in, a player on a massive star holds the collapse until the core is ready to go supernova
-    const holdForNova = s.discovered.includes('Po') && !!remnantOf(s.star) && coreMass(s) < CHANDRA && s.time < 30 * 3600;
+    // (only once the core is well on its way: a weak post-supernova run just collapses to rebuild)
+    const holdForNova = s.discovered.includes('Po') && !!remnantOf(s.star) && coreMass(s) < CHANDRA && coreMass(s) > 0.8 * CHANDRA && s.time < 30 * 3600;
     if (opts.multi && !holdForNova && canCollapse(s) && t % 30 === 0) {
       const runT = s.time;
       const g = stardustGain(s);
-      // a player collapses once progress stalls and the gain is a real step up
-      if (s.collapses < MAX_COLLAPSES && runT > 30 * 60 && t - lastFind > 20 * 60 && (g >= Math.max(5, s.totalStardust * 0.6) || (runT > (sproOpen(s) ? 7 : 4) * 3600 && g >= s.totalStardust * 0.25)) || (sproOpen(s) && runT > 12 * 3600 && g >= s.totalStardust * 0.25)) {
+      // a player collapses once progress stalls and the gain is a real step up (after a supernova,
+      // against the Stardust earned since it: the constellation it wiped is being rebuilt)
+      const ref = s.supernovae ? s.dustSinceNova : s.totalStardust;
+      if (s.collapses < MAX_COLLAPSES && runT > 30 * 60 && t - lastFind > 20 * 60 && (g >= Math.max(5, ref * 0.6) || (runT > (sproOpen(s) ? 7 : 4) * 3600 && g >= ref * 0.25)) || (sproOpen(s) && runT > 12 * 3600 && g >= ref * 0.25)) {
         const got = collapse(s, novaStar(s));
         collapseInfo ??= { t, gain: got };
         runs.push({ t, gain: got, len: runT, reached: s.discovered[s.discovered.length - 1] });

@@ -42,10 +42,11 @@ export interface ParentDef {
 }
 
 /**
- * Extinct radionuclides decay on a compressed clock, 1.4 game hours per million years: the
- * neptunium series runs hot for a few hours after each supernova, plutonium lingers for days.
+ * Extinct radionuclides decay on a compressed clock, half a game hour per million years: the
+ * neptunium series runs hot for an hour or two after each supernova (so francium and astatine
+ * measure the size of each flood, not how long ago it was), plutonium lingers for a day or two.
  */
-export const HOURS_PER_MY = 1.4;
+export const HOURS_PER_MY = 0.5;
 
 export const PARENT_DEFS: Record<Parent, ParentDef> = {
   th232: { id: 'th232', el: 'Th', a: 232, label: '²³²Th', half: 1.405e10, q: 42.6, make: 1.7, series: 'Thorium (4n)' },
@@ -163,7 +164,7 @@ function sup(n: number): string {
  * these are tuned by the balance bot for pacing.
  */
 export const ACTINIDE_AT: Record<string, number> = {
-  Th: 1e19, U: 1e19, Pa: 2e15, Ra: 3e13, Ac: 6e12, Rn: 7e8, Fr: 5e7, At: 1e4,
+  Th: 1e19, U: 1e19, Pa: 1.4e15, Ra: 1.5e13, Ac: 6e12, Rn: 7.5e8, Fr: 5e7, At: 1e4,
 };
 
 export const ACTINIDE_HINTS: Record<string, string> = {

@@ -162,8 +162,8 @@ export const SCIENTISTS: ScientistDef[] = [
     bio: 'Hired at 19 as Marie Curie\'s lab assistant. In 1939, purifying actinium, she noticed a stray β activity: francium, the last element found in nature. She was the first woman elected to the French Academy of Sciences.',
     color: '#e599f7', initials: 'MP', recruitQuarks: 130, unlock: 'Fr',
     levelCost: (l) => 1.5e5 * Math.pow(3, l),
-    perk: (l) => `Chain bars count ×${(1 + 0.5 * l).toFixed(1)}`,
-    apply: (m, l) => { m.assay *= 1 + 0.5 * l; },
+    perk: (l) => `Chain bars count ×${(1 + 0.1 * l).toFixed(1)}`,
+    apply: (m, l) => { m.assay *= 1 + 0.1 * l; },
   },
 ];
 

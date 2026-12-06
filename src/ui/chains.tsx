@@ -4,7 +4,7 @@
  */
 import { fmtNum, fmtTime } from '../core/format';
 import { computeMods } from '../core/rules';
-import { chainHeat, chainMult, equilibrium, routeShares } from '../core/chains';
+import { chainHeat, chainMult, equilibrium, routeShares, barAfter, barCounting } from '../core/chains';
 import { ACTINIDE_AT, DAUGHTERS, PARENT_DEFS, R_ONLY, type Parent } from '../data/actinides';
 import { ELEMENT_BY_SYM } from '../data/elements';
 import { game } from '../game';
@@ -112,7 +112,9 @@ export function ChainsView() {
             </div>
             <div class="chd-bars">
               <div class="chd-bar" title="Grown in, against equilibrium"><i style={{ width: `${eq > 0 ? Math.min(1, now / eq) * 100 : 0}%` }} /><span>equilibrium {eq > 0 ? `${Math.min(100, Math.round((now / eq) * 100))}%` : '—'}</span></div>
-              {!found && <div class="chd-bar disc" title="Discovery: the most atoms present at once"><i style={{ width: `${logBar(bar, need) * 100}%` }} /><span>{fmtNum(bar)} / {fmtNum(need)}</span></div>}
+              {!found && (barCounting(s, d.sym)
+                ? <div class="chd-bar disc" title="Discovery: the most atoms present at once"><i style={{ width: `${logBar(bar, need) * 100}%` }} /><span>{fmtNum(bar)} / {fmtNum(need)}</span></div>
+                : <div class="chd-bar disc wait" title="You can't pick it out of the mix until you know the element above it"><span>Counts once {barAfter(d.sym)} is found</span></div>)}
             </div>
             <div class="chd-note">{d.note}</div>
           </div>

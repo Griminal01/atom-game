@@ -5,7 +5,7 @@
  * Everything here is closed-form per step (exponential approach and exponential decay), so
  * offline catch-up in coarse steps matches live play.
  */
-import { DAUGHTERS, PARENTS, PARENT_DEFS, ratio, type Parent } from '../data/actinides';
+import { ACTINIDE_ORDER, DAUGHTERS, PARENTS, PARENT_DEFS, ratio, type Parent } from '../data/actinides';
 import { featureOpen } from '../data/ladder';
 import type { Mods } from './mods';
 import type { GameState } from './state';
@@ -31,9 +31,65 @@ export function parentBars(s: GameState): { Th: number; U: number } {
   return { Th: s.act.th232, U: s.act.u238 + s.act.u235 };
 }
 
+/**
+ * The element a daughter's discovery bar waits on: a chemist can't pick an element out of the mix
+ * before they know the one above it (Perey found francium in 1939 while purifying actinium).
+ */
+export function barAfter(sym: string): string | null {
+  const i = ACTINIDE_ORDER.indexOf(sym);
+  return i > 0 ? ACTINIDE_ORDER[i - 1] : null;
+}
+
+/** Whether a daughter's discovery bar is counting yet (the element before it is found). */
+export function barCounting(s: GameState, sym: string): boolean {
+  const prev = barAfter(sym);
+  return !prev || s.discovered.includes(prev);
+}
+
+/** Decay constant of a parent on the game clock (0 for the long-lived ones). */
+function lambda(p: Parent): number {
+  const h = PARENT_DEFS[p].gameHalf;
+  return h ? Math.LN2 / h : 0;
+}
+
+/**
+ * Share of a target term that a daughter (ingrowth rate k) picks up over dt when the term itself
+ * decays at rate λ: the exact solution of dN/dt = k·(T₀e^(−λt) − N) with N₀ = 0, over T₀.
+ */
+function ingrowShare(k: number, l: number, dt: number): number {
+  const ek = Math.exp(-k * dt);
+  if (l === 0) return -Math.expm1(-k * dt);
+  if (Math.abs(k - l) < 1e-12 * Math.max(k, l)) return k * dt * ek;
+  return (k / (k - l)) * (Math.exp(-l * dt) - ek);
+}
+
+/**
+ * Where a daughter is after dt, starting from `now`, with the parent stocks `a0` held at the start
+ * of the step. Neptunium (and plutonium and curium, which also feed thorium and uranium-235) decay
+ * during the step, so each parent's share of the target is integrated exactly: any step size gives
+ * the same answer.
+ */
+function ingrow(sym: string, now: number, a0: Record<Parent, number>, k: number, dt: number): number {
+  const d = DAUGHTER_BY.get(sym)!;
+  let n = now * Math.exp(-k * dt);
+  for (const r of d.routes) {
+    const c = ratio(r);
+    n += c * a0[r.parent] * ingrowShare(k, lambda(r.parent), dt);
+    // extinct parents that decay into this route's parent add to it as they go
+    for (const q of PARENTS) {
+      if (PARENT_DEFS[q].into !== r.parent || a0[q] <= 0) continue;
+      n += c * a0[q] * (ingrowShare(k, 0, dt) - ingrowShare(k, lambda(q), dt));
+    }
+  }
+  return n;
+}
+
+const DAUGHTER_BY = new Map(DAUGHTERS.map((d) => [d.sym, d]));
+
 /** One step of the chains: extinct parents decay, daughters grow in, bars record their peak. */
 export function chainTick(s: GameState, dt: number, m: Mods): void {
   const a = s.act;
+  const a0 = { ...a };
   // extinct radionuclides decay on the game clock, some into a long-lived parent
   for (const p of PARENTS) {
     const def = PARENT_DEFS[p];
@@ -48,13 +104,13 @@ export function chainTick(s: GameState, dt: number, m: Mods): void {
   s.made.U = Math.max(s.made.U ?? 0, bars.U);
   s.oklo.top = Math.max(s.oklo.top, s.act.u235);
   for (const d of DAUGHTERS) {
-    const target = equilibrium(s, d.sym);
     const now = s.chain[d.sym] ?? 0;
-    if (target <= 0 && now <= 0) continue;
-    const next = now + (target - now) * -Math.expm1((-dt * m.ingrowth) / d.tau);
+    const next = ingrow(d.sym, now, a0, m.ingrowth / d.tau, dt);
+    if (now <= 0 && next <= 0) continue;
     s.chain[d.sym] = next < 1e-30 ? 0 : next;
-    // the bar counts the most ever present at once, so burning U-235 or losing Np never empties it
-    s.made[d.sym] = Math.max(s.made[d.sym] ?? 0, next * m.assay);
+    // the bar counts the most ever present at once, so burning U-235 or losing Np never empties it;
+    // it starts once the element before it is found, so the daughters turn up one by one
+    if (barCounting(s, d.sym)) s.made[d.sym] = Math.max(s.made[d.sym] ?? 0, next * m.assay);
   }
 }
 

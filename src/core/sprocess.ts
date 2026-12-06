@@ -17,7 +17,7 @@
 import { ELEMENT_BY_SYM } from '../data/elements';
 import { featureOpen } from '../data/ladder';
 import {
-  STATIONS, STATION_INDEX, captureShare, capturesTo, decayTarget, gameHalf, stationCells, branchCells, type Branch,
+  STATIONS, STATION_INDEX, captureShare, capturesTo, decayTarget, gameHalf, type Branch,
 } from '../data/nuclides';
 import type { Mods } from './mods';
 import { freshSpro, type GameState } from './state';
@@ -232,11 +232,14 @@ export function chartBranchAt(sym: string): number {
 /** Isotope cells on the Chart the player's nuclei have passed through. */
 export function chartedCells(s: GameState): number {
   if (!sproOpen(s)) return 0;
+  // runs inside every computeMods: count cells arithmetically rather than building the lists
+  const found = new Set(s.discovered);
   let n = 0;
   for (const st of STATIONS) {
-    if (!s.discovered.includes(st.sym)) continue;
-    n += stationCells(st).length;
-    if ((s.bmade[st.sym] ?? 0) >= chartBranchAt(st.sym)) n += branchCells(st).length;
+    if (!found.has(st.sym)) continue;
+    n += st.k + 1; // stationCells(st).length
+    const b = st.branch;
+    if (b && !b.noCapture && (s.bmade[st.sym] ?? 0) >= chartBranchAt(st.sym)) n += Math.max(0, b.kc); // branchCells(st).length
   }
   return n;
 }

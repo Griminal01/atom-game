@@ -2,7 +2,8 @@
 
 Written December 2026, after Phase 3 (s-process to Bi and Po), the bug pass and the
 "How it works" guides. This plan checks Phase 4 against everything built since the original
-plan, and nothing in it is built yet. Decisions that are Josh's to make are collected at the end.
+plan. It is now built (P4a–P4c); the bot campaign's results are under
+[Balance results](#balance-results-p4c). Decisions that are Josh's to make are collected at the end.
 
 ## Where the game stands
 
@@ -353,6 +354,69 @@ that it was fission. Both cards can tell that story.
   - buy Remnant perks;
   - run the Oklo Pile above its reserve.
 - The campaign starts from the 199 h Bi save, as Phase 3's did from the 96 h save.
+
+## Balance results (P4c)
+
+The bot replayed Phase 3 from the 96 h save (Bi at 199.2 h, Po at 199.3 h, as before), then
+played Phase 4 from the 199 h checkpoint (`tools/_camp4.ts`).
+
+| Milestone | Target | Bot | Supernova era |
+|---|---|---|---|
+| First Supernova: **Th, U** | ≈ 215 h | 199.6 h | 1 |
+| Pa | ≈ 235 h | 219.4 h | 2 |
+| Ra | ≈ 255 h | 241.2 h | 3 |
+| Ac | ≈ 275 h | 257.6 h | 3 |
+| Rn | ≈ 295 h | 276.0 h | 4 |
+| Fr | ≈ 315 h | 289.4 h | 5 |
+| **At: Phase 4 complete** | **≈ 335–350 h** | **330.5 h** | 6 |
+
+- **Supernovae** at 199.6, 219.0, 239.9, 261.1, 289.0 and 330.0 h. Each run of rebuild
+  collapses (2–3 h each) brings the constellation back, then a massive star goes. The gaps are
+  20, 21, 21, 28 and 41 h, so the cadence is slower than the ≈ 15 h planned and stretches as
+  Remnant Mass per supernova grows more slowly than the total.
+- **The first Supernova comes 20 minutes after Po**, not 10 h: the bot is already on a massive
+  star whose iron core is at the limit when Po lands. A player in that position would press
+  the button too, so this is left alone. Every later milestone keys off the supernova eras, so
+  the table runs about 15 h ahead until At, which lands at the low end of its band. Phase 4
+  takes about 131 bot hours, Po to At.
+- **One discovery per supernova era** is what the tuning aims for. Fr and At come from each
+  flood's fresh neptunium; Pa, Ra, Ac and Rn from the long-lived parents, which grow with each
+  flood (and Ac from uranium-235, which the Oklo Pile burns above its reserve).
+
+### What changed to get there
+
+- **A daughter's bar counts only once the element before it is found.** Without this, Fr and
+  At filled from the first floods and then arrived with Ac and Rn in a single minute (the first
+  campaign found all four at 310.7 h). The Chains view shows the waiting bar as
+  "Counts once Rn is found". Marguerite Perey found francium while purifying actinium, which is
+  the in-game reason.
+- **Neptunium's game clock halves:** `HOURS_PER_MY` 1.4 → 0.5, so ²³⁷Np halves in about an
+  hour (²⁴⁷Cm in 8 h, ²⁴⁴Pu in 40 h). Before, ×13 assays late in a long run on
+  10-hour-old neptunium matched a fresh flood, so At could not be told apart from Fr's flood.
+  Now Fr and At measure the size of each flood.
+- **Thresholds:** Pa 2e15 → 1.4e15, Ra 3e13 → 1.5e13, Rn 7e8 → 7.5e8 (Ac 6e12, Fr 5e7,
+  At 1e4 unchanged).
+- **Radiochemistry research costs ÷10** (Ion Exchange 2e8 … Isotope Separator 8e10 Data).
+  Research resets at every collapse and post-supernova runs are short, so at the old prices
+  the ×6 assay only arrived around 310 h and pushed every bar over at once. Now it is there
+  in any 4–5 h run from about the third supernova.
+- **Marguerite Perey:** chain bars ×(1 + 0.1·level), was 0.5·level. She joins at Fr with a
+  dozen cheap levels, so the old ×7.5 handed over At at once.
+- **Bot fixes** (`tools/bot.ts`), none of which change Phases 1–3:
+  - spends Stardust and Remnant Mass whenever it re-plans after a supernova (fission pays
+    Stardust mid-run, and from the third supernova the Freeze-out Controller freezes the flood
+    inside the game step);
+  - judges a collapse against Stardust earned since the last supernova, not lifetime Stardust,
+    which had stalled it on one 84-hour run;
+  - holds a run for the supernova only once the core is past 80% of the Chandrasekhar limit;
+  - past Po, re-plans every 60 s instead of 12 s, which keeps a 165 h campaign to about an hour.
+- **Offline equals online, exactly:** with neptunium this short-lived, a 10-minute catch-up
+  step drifted 5% from live play. Each step now integrates ingrowth against the decaying
+  parents in closed form, and the test holds every daughter to 0.05%.
+- **Speed:** counting the Chart's charted cells no longer builds arrays inside every
+  `computeMods` (about a third of the sim's time late in the game).
+- `tools/_fit4.ts` refits the six thresholds from the per-minute bar samples a campaign
+  writes (`bars.csv`).
 
 ## Build order
 
