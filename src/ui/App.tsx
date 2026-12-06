@@ -59,6 +59,9 @@ export function App() {
 }
 
 function Hud() {
+  // reading updateState below makes this a signal component, which skips its parent's re-renders:
+  // subscribe to the sim step too, or the energy total and rate freeze at their first values
+  game.version.value;
   const s = game.s;
   return (
     <div class="hud-row">
