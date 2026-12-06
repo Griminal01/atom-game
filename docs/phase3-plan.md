@@ -84,16 +84,29 @@ original plan.
   real Pb–Bi cycle, and it is where Po is discovered.
 - **Discovery thresholds (as built):**
   - Atoms made are lifetime counts, so every star's exposure adds to the same bars.
-  - Elements are found strictly in chain order (`after` on each s-discovery). Nuclei that
-    overshoot the frontier pre-fill the bars behind it, but nothing counts until the frontier
-    arrives.
-  - Cu → Y climbs geometrically from 1e11 to 3e17. That is about as far as the first star's
-    neutrons reach, since one full run captures roughly 4e19 neutrons.
-  - Zr → Po come from a table (`S_AT`) fitted by `tools/scratch/fit.ts`. The fit targets a
-    steady exposure that finds one element per ~2.6e19 captured neutrons.
-    - The table peaks at Ba (N = 82) and drops behind each magic neck.
-    - Bi and Po need about a tenth of Pb's count, because only a trickle leaks past ²⁰⁸Pb.
-    - This mirrors the Sun's own s-process abundance curve.
+  - Elements are found strictly in chain order (`after` on each s-discovery).
+  - Only nuclei at or behind the frontier count towards `made`, so a deep overshoot can't
+    pre-fill the bars and pop the rest of the chain at once.
+  - Cu → Y climbs geometrically from 1e11 to about 1.6e17, which is as far as the first star's
+    neutrons reach (~2e19 captures).
+  - Past Y, each element costs a neutron exposure `S_COST0 · S_GROW^(z−40)` (8e18, ×1.16
+    per element), shared over the captures per seed its aim needs. The bar shows that cost
+    divided by `aimTau`. ²¹⁰Po's bar is shorter.
+  - The ¹³C pocket and ²²Ne burner are `stellar` channels. Their rate comes from level,
+    milestones and the s-process upgrades only, never from collider luminosity or beam.
+  - Bot campaign from the 96 h save, with 12 h runs:
+
+    | Collapse | Captures | Frontier |
+    |---|---|---|
+    | 32 | 2e19 | Sr |
+    | 33 | 1e20 | Mo |
+    | 34 | 8e20 | I |
+    | 35 | 4e21 | Tb |
+    | 36 | 8e21 | Ta |
+    | 37 | — | Bi at **≈199 h** |
+
+    That is at the low end of the 200–230 h target. Captures grow about 4× per run while the
+    Neutron Physics research and scientists are being bought, then about 2× per run after.
 
 ### 4. Aim (the one big control)
 

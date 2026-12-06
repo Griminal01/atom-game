@@ -99,7 +99,7 @@ describe('the s-process chain', () => {
     expect(cost('Nb') / cost('Zr')).toBeGreaterThan(S_GROW * 0.93);
     expect(cost('Nb') / cost('Zr')).toBeLessThan(S_GROW * 1.07);
     expect(cost('Pb') / cost('Zr')).toBeGreaterThan(5);
-    expect(DISCOVERY_AT.Bi).toBeLessThan(DISCOVERY_AT.Pb);
+    expect(DISCOVERY_AT.Po).toBeLessThan(DISCOVERY_AT.Bi);
   });
 });
 

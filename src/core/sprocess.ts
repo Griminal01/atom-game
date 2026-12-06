@@ -251,9 +251,9 @@ export function chartMult(s: GameState): number {
 export const S_KNEE_Z = 39;
 /** Neutrons to capture, aimed at zirconium, to find it; each later element costs S_GROW times more. */
 export const S_COST0 = 8e18;
-export const S_GROW = 1.12;
-/** Behind the doubly magic ²⁰⁸Pb neck only a trickle leaks through, so bismuth and polonium ask for less. */
-const S_NECK: Record<string, number> = { Bi: 0.5, Po: 0.3 };
+export const S_GROW = 1.16;
+/** Polonium-210 is only ever a short-lived by-product of the Pb–Bi cycle, so its bar is shorter. */
+const S_NECK: Record<string, number> = { Po: 0.6 };
 /** Neutron cost of finding element z with the exposure aimed at it (past yttrium). */
 export function sCost(z: number, sym: string): number {
   return S_COST0 * Math.pow(S_GROW, z - (S_KNEE_Z + 1)) * (S_NECK[sym] ?? 1);
