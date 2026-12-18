@@ -2,9 +2,15 @@
 
 Build a particle collider and work your way through the periodic table in this portrait browser game. Upgrade the collider, explore research in the lab and check the table to see which elements you have discovered.
 
+## First session
+
+Play in portrait. Start with the collider, then check the periodic table after a discovery. Compare the next collider upgrade with the research available in the lab before spending resources.
+
+[Local setup](#run-locally) · [Balance and build checks](#development) · [Pages setup](#hosting)
+
 ## Run locally
 
-Install a current LTS release of Node.js with npm. From the repository root, run
+Install Node.js 22 (used by CI) with npm. From the repository root, run
 
 ```sh
 npm ci
